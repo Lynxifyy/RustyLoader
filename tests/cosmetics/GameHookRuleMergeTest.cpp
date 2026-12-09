@@ -140,6 +140,36 @@ int main() {
            "a merged rule with a failed probe leaves the feature off");
   }
 
+  // Every slot key the rule shape can carry must survive the merge, not just the five the render
+  // hook happened to use first. A key omitted here is dropped from the merged rule, so a rule that
+  // declares it reads as "no slot" even though the file carries one - the texture-bind seam and the
+  // Tier-2 Optifine slots are the ones that fell through.
+  {
+    json root3 = json::object();
+    root3["revision"] = 7;
+    json rules = json::array();
+    json rich = rule("1.26.30.00", nullptr, 17, true);
+    rich["textureBindVtableIndex"] = 23;
+    rich["entityRenderVtableIndex"] = 41;
+    rich["appPlatformTickVtableIndex"] = 9;
+    rich["hudScreenUpdateVtableIndex"] = 12;
+    rich["probes"] = json::object();
+    rich["probes"]["textureBindVtableIndex"] = json{{"resolved", true}};
+    rules.push_back(rich);
+    root3["rules"] = rules;
+
+    auto merged = MergeHookRuleForVersion(root3, "1.26.35.1");
+    expect(merged.has_value(), "rich rule matches");
+    expect(merged->contains("textureBindVtableIndex"), "texture-bind slot survives the merge");
+    expect((*merged)["textureBindVtableIndex"].get<int>() == 23, "texture-bind slot value");
+    expect(merged->contains("entityRenderVtableIndex"), "entity-render slot survives the merge");
+    expect(merged->contains("appPlatformTickVtableIndex"), "tick slot survives the merge");
+    expect(merged->contains("hudScreenUpdateVtableIndex"), "HUD slot survives the merge");
+    expect(pl::runtime::EvaluateFeatureGate(*merged, pl::runtime::HookFeature::TextureBind) ==
+               pl::runtime::FeatureGate::Enabled,
+           "a declared, probed texture-bind slot enables the texture seam");
+  }
+
   std::printf("GameHookRuleMergeTest: %d checks passed\n", checks);
   return 0;
 }

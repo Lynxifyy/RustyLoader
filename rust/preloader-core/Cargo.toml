@@ -1,0 +1,18 @@
+[package]
+name = "preloader-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Pure preloader logic: hook-rule resolution, feature gating and Bedrock offset packs"
+
+[lib]
+name = "preloader_core"
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "preloader-offsets"
+path = "src/bin/preloader-offsets.rs"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true

@@ -13,6 +13,7 @@
 #include "pl/memory/Hook.hpp"
 #include "pl/memory/Signature.hpp"
 #include "pl/memory/Vtable.hpp"
+#include "pl/render/FrameCallCounter.hpp"
 #include "pl/render/FramePacing.hpp"
 #include "pl/render/FrameTickClock.hpp"
 #include "pl/render/RenderDispatch.h"
@@ -73,6 +74,11 @@ pl::ipc::SnapshotChannel g_frameSnapshot(4 * sizeof(std::uint64_t));
 // The frame-boundary clock. The render entry runs once per rendered player model, so the tick is
 // inferred from the call timestamps (see FrameTickClock) rather than from a one-second stall.
 pl::render::FrameTickClock g_frameClock;
+
+// Calls since the current frame began. Render-thread-only, so plain fields; the published copy is
+// the atomic below. Keeping the rule here (rather than resetting the atomic on every call) is what
+// lets callsThisFrame exceed 1 when several players are rendered in one frame.
+pl::render::FrameCallCounter g_frameCallCounter;
 
 // Which slot the hook resolved to, and how, for the in-app diagnostics report. Set once at install.
 std::atomic<std::size_t> g_resolvedSlot{0};
@@ -148,18 +154,18 @@ void HookRender(void *a, void *b, void *c, void *d, void *e, void *f, void *g, v
     // The present hook counts the real frame, so a present count that moved since the last call
     // means this call begins a new frame.
     frameStarted = swapPresents != g_renderTick.load(std::memory_order_relaxed);
-    g_frameCalls.store(1, std::memory_order_relaxed);
     g_renderTick.store(static_cast<std::uint32_t>(swapPresents), std::memory_order_relaxed);
     g_renderTickExact.store(true, std::memory_order_relaxed);
     g_frameClock.onRenderCall(nowUs); // keep the fallback clock warm for a later detach
   } else if (g_frameClock.onRenderCall(nowUs, pl::render::FrameTickClock::kDefaultMinIntervalUs,
                                        &frameStarted)) {
     g_renderTickExact.store(false, std::memory_order_relaxed);
-    g_frameCalls.store(1, std::memory_order_relaxed);
     g_renderTick.store(g_frameClock.tick(), std::memory_order_relaxed);
-  } else {
-    g_frameCalls.fetch_add(1, std::memory_order_relaxed);
   }
+  // The counter, not a blind store of 1, is what makes callsThisFrame reflect every model drawn in
+  // the frame. With the present hook live the second model of a frame used to reset it to 1, so the
+  // documented "&gt; 1 proves non-local players are covered" reading could never be true.
+  g_frameCalls.store(g_frameCallCounter.onCall(frameStarted), std::memory_order_relaxed);
   g_totalCalls.fetch_add(1, std::memory_order_relaxed);
   g_lastRenderMs.store(nowMs, std::memory_order_relaxed);
 

@@ -11,6 +11,14 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# A parent project may build this runtime under a second name so it can sit beside the shipped
+# `sweetloader` submodule in one APK. The default is the standalone target every existing build and
+# test already uses; only the client's `add_subdirectory(rustyloader)` overrides it.
+if(NOT DEFINED SWEETLOADER_LIBRARY_NAME)
+    set(SWEETLOADER_LIBRARY_NAME sweetloader)
+endif()
+set(SWEETLOADER_IMGUI_TARGET ${SWEETLOADER_LIBRARY_NAME}_imgui)
+
 # Gradle passes no build type, so without this the Release branch of the flags below never fires and
 # only the unconditional -O2 applies (audit item 81). Default it here; an explicit -DCMAKE_BUILD_TYPE
 # from CI or a local build still wins.
@@ -104,17 +112,18 @@ set(SWEETLOADER_SOURCES
         src/pl/engine/UniverseHostTable.cpp
 )
 
-add_library(sweetloader SHARED ${SWEETLOADER_SOURCES})
+add_library(${SWEETLOADER_LIBRARY_NAME} SHARED ${SWEETLOADER_SOURCES})
+set_target_properties(${SWEETLOADER_LIBRARY_NAME} PROPERTIES OUTPUT_NAME ${SWEETLOADER_LIBRARY_NAME})
 
-target_include_directories(sweetloader
+target_include_directories(${SWEETLOADER_LIBRARY_NAME}
         PUBLIC
         include
         PRIVATE
         src)
-target_compile_definitions(sweetloader PRIVATE SWEETLOADER_EXPORT)
+target_compile_definitions(${SWEETLOADER_LIBRARY_NAME} PRIVATE SWEETLOADER_EXPORT)
 # Optimisation is set explicitly rather than left to the toolchain default, because the Gradle CMake
 # arguments do not set a build type and a debug-flavoured default would ship an unoptimised library.
-target_compile_options(sweetloader PRIVATE
+target_compile_options(${SWEETLOADER_LIBRARY_NAME} PRIVATE
         $<$<COMPILE_LANG_AND_ID:CXX,Clang,GNU>:
             -fvisibility=hidden
             -fvisibility-inlines-hidden
@@ -149,7 +158,7 @@ set_source_files_properties(
         src/pl/runtime/ModMenuBridge.cpp
         src/pl/runtime/ExternalModBridgeJni.cpp
         PROPERTIES COMPILE_OPTIONS "-Oz")
-target_link_options(sweetloader PRIVATE
+target_link_options(${SWEETLOADER_LIBRARY_NAME} PRIVATE
         # Dead code and unused data drop out once every function is in its own section.
         $<$<COMPILE_LANG_AND_ID:CXX,Clang,GNU>:-Wl,--gc-sections>
         # Fold identical code and data. The four near-identical Optifine detours and the many fmt
@@ -216,23 +225,23 @@ set(BUILD_SHARED_LIBS ${_sweetloader_build_shared_libs})
 # game's context already satisfies. Vendored rather than FetchContent'd because the network is not
 # available to a normal Android build and the revision must be pinned for a reproducible binary.
 # Licence: MIT (see third_party/imgui/LICENSE.txt and NOTICE).
-add_library(imgui STATIC
+add_library(${SWEETLOADER_IMGUI_TARGET} STATIC
         third_party/imgui/imgui.cpp
         third_party/imgui/imgui_draw.cpp
         third_party/imgui/imgui_tables.cpp
         third_party/imgui/imgui_widgets.cpp
         third_party/imgui/backends/imgui_impl_opengl3.cpp)
-target_include_directories(imgui PUBLIC
+target_include_directories(${SWEETLOADER_IMGUI_TARGET} PUBLIC
         third_party/imgui
         third_party/imgui/backends)
 # The game's context is GLES3, so the backend compiles against <GLES3/gl3.h> from the NDK and uses
 # its own bundled loader. IMGUI_DISABLE_OBSOLETE_FUNCTIONS keeps the surface to the current API.
-target_compile_definitions(imgui PUBLIC
+target_compile_definitions(${SWEETLOADER_IMGUI_TARGET} PUBLIC
         IMGUI_IMPL_OPENGL_ES3
         IMGUI_DISABLE_OBSOLETE_FUNCTIONS)
 # ImGui is third-party code built with the project's strict flags (-Wall -Wextra); silence the
 # advisory warnings it would otherwise raise so the build stays clean without touching the source.
-target_compile_options(imgui PRIVATE
+target_compile_options(${SWEETLOADER_IMGUI_TARGET} PRIVATE
         $<$<COMPILE_LANG_AND_ID:CXX,Clang,GNU>:-w>)
 
 find_library(log-lib log REQUIRED)
@@ -259,11 +268,11 @@ if(NOT EXISTS "${GLOSSHOOK_PATH}")
             "${GLOSSHOOK_PATH}")
 endif()
 
-target_link_libraries(sweetloader
+target_link_libraries(${SWEETLOADER_LIBRARY_NAME}
         PUBLIC
         fmt::fmt
         PRIVATE
-        imgui
+        ${SWEETLOADER_IMGUI_TARGET}
         ${GLOSSHOOK_PATH}
         ${log-lib}
         ${android-lib}
@@ -277,7 +286,7 @@ target_link_libraries(sweetloader
         lunasvg::lunasvg
 )
 
-install(TARGETS sweetloader
+install(TARGETS ${SWEETLOADER_LIBRARY_NAME}
         ARCHIVE DESTINATION lib
         LIBRARY DESTINATION lib
         RUNTIME DESTINATION bin)

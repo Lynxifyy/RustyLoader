@@ -522,4 +522,9 @@ fi
 compile_run PresentFrameMathTest \
   "$here/PresentFrameMathTest.cpp"
 
+# The per-frame render-call rule that feeds `callsThisFrame`. A regression here silently pins the
+# count at 1 with the present hook live, which hides whether non-local players are rendered.
+compile_run FrameCallCounterTest \
+  "$here/FrameCallCounterTest.cpp"
+
 echo "all cosmetics host tests passed"

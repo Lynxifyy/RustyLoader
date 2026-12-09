@@ -55,7 +55,8 @@ inline bool RuleMatchesVersion(const nlohmann::json &rule,
 /** @brief The keys whose value is an integer vtable index / slot (resolved first-wins on merge). */
 inline constexpr const char *kRuleIndexKeys[] = {
     "isShowingMenuVtableIndex", "playerRenderVtableIndex", "skinCapeVtableIndex",
-    "packetReadVtableIndex",    "particleEngineVtableIndex",
+    "packetReadVtableIndex",    "particleEngineVtableIndex", "textureBindVtableIndex",
+    "entityRenderVtableIndex",  "appPlatformTickVtableIndex", "hudScreenUpdateVtableIndex",
 };
 
 /** @brief The signature keys carried inside a rule's `sigs` object. */

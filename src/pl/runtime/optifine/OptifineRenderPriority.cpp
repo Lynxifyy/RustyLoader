@@ -50,6 +50,12 @@ constexpr int kRenderNice = -8;
 // Read and written by whichever thread runs the apply pass, so they must be atomic (audit item 14).
 std::atomic<pid_t> gRenderTid{-1};
 std::atomic_bool gApplied{false};
+// Which mechanism actually took effect. The apply pass re-reports the outcome on every later call,
+// and reporting "SCHED_FIFO priority 1" after the kernel refused it and the nice fallback ran would
+// claim a scheduling class the thread is not in - a truthfulness bug in a module whose contract is
+// to report only what it did.
+enum class AppliedMode : int { None = 0, Realtime = 1, Nice = 2 };
+std::atomic<int> gAppliedMode{static_cast<int>(AppliedMode::None)};
 
 bool TryApplyToThread(pid_t tid, OptifineItemState &state) {
   int oldPolicy = 0;
@@ -62,6 +68,7 @@ bool TryApplyToThread(pid_t tid, OptifineItemState &state) {
     // game's normal threads.
     if (setpriority(PRIO_PROCESS, static_cast<id_t>(tid), kRenderNice) == 0) {
       gApplied.store(true, std::memory_order_relaxed);
+      gAppliedMode.store(static_cast<int>(AppliedMode::Nice), std::memory_order_relaxed);
       state.needsRestart = false;
       MarkOptifineActive(state, "render thread niceness -8 (SCHED_FIFO refused)");
       sweetLoaderLogger.info(
@@ -81,6 +88,7 @@ bool TryApplyToThread(pid_t tid, OptifineItemState &state) {
   int newPriority = 0;
   GetThreadScheduling(tid, newPolicy, newPriority);
   gApplied.store(true, std::memory_order_relaxed);
+  gAppliedMode.store(static_cast<int>(AppliedMode::Realtime), std::memory_order_relaxed);
   state.needsRestart = false;
   MarkOptifineActive(state, "render thread SCHED_FIFO priority 1");
   sweetLoaderLogger.info(
@@ -103,10 +111,18 @@ void ApplyRenderPriority(bool enabled, OptifineItemState &state) {
       }
     }
     if (stillRender) {
-      MarkOptifineActive(state, "render thread SCHED_FIFO priority 1");
+      // Report what was actually applied. Re-asserting SCHED_FIFO after the nice fallback claimed a
+      // scheduling class the thread did not have.
+      if (gAppliedMode.load(std::memory_order_relaxed) ==
+          static_cast<int>(AppliedMode::Realtime)) {
+        MarkOptifineActive(state, "render thread SCHED_FIFO priority 1");
+      } else {
+        MarkOptifineActive(state, "render thread niceness -8 (SCHED_FIFO refused)");
+      }
       return;
     }
     gApplied.store(false, std::memory_order_relaxed);
+    gAppliedMode.store(static_cast<int>(AppliedMode::None), std::memory_order_relaxed);
     gRenderTid.store(-1, std::memory_order_relaxed);
   }
 

@@ -455,7 +455,6 @@ void OnPresentBoundary() {
   const int height = viewport[3];
   g_lastWidth.store(width, std::memory_order_relaxed);
   g_lastHeight.store(height, std::memory_order_relaxed);
-  if (!EnsureCapture(g, width, height)) return;
 
   // Blend weight: frame generation uses its interpolation weight; motion blur uses the strength
   // (scaled by view speed when asked). When both are on the larger weight wins, so the effect the
@@ -472,13 +471,20 @@ void OnPresentBoundary() {
   }
   if (alpha <= 0.001f) return;
 
+  // Save before EnsureCapture. Creating or resizing the capture textures binds them on the active
+  // unit, and the saved state has to describe the game's bindings; saving afterwards baked this
+  // effect's texture into the state it "restored", leaving the game sampling our capture texture.
+  SavedState saved;
+  SaveState(g, saved);
+  if (!EnsureCapture(g, width, height)) {
+    RestoreState(g, saved);
+    return;
+  }
+
   // The ring index is not a texture name. Binding 0 or 1 here overrode the game's own default
   // textures on every present, and the composite sampled whatever happened to be bound to unit 0.
   const std::uint32_t current = g_captureTex[g_prevIndex];
   const std::uint32_t previous = g_captureTex[g_prevIndex ^ 1u];
-
-  SavedState saved;
-  SaveState(g, saved);
 
   using BindTextureFn = void (*)(std::uint32_t, std::uint32_t);
   using ActiveTextureFn = void (*)(std::uint32_t);

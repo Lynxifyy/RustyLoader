@@ -33,6 +33,10 @@ RenderDistanceConfig gConfig{};
 bool gHasReading = false;
 int gLastDistance = 0;
 int gLastFps = 0;
+// The last accepted distance, readable without gMutex. The present path samples under a try-lock and
+// falls back to this value when the lock is busy, so a diagnostics or launcher call can never stall
+// the render thread on this item.
+std::atomic<int> gPublishedDistance{0};
 // Set by the item handler: the governor only samples while the item is on, so a disabled item
 // costs one relaxed load per presented frame instead of a lock.
 std::atomic_bool gGovernorEnabled{false};
@@ -64,10 +68,18 @@ Registrar gRegistrar;
 
 /** @brief Feeds one FPS sample; returns the effective distance the governor chose. */
 int SampleOptifineRenderDistance(int fps, long long nowMs) {
-  std::lock_guard<std::mutex> lock(gMutex);
+  // This runs from the present hook, on the render thread. A blocking lock here would let a launcher
+  // poll or a reconfigure stall a frame, which is exactly what the module forbids on a render path.
+  // A busy lock means someone is reconfiguring or reading the state; skip this one sample (the next
+  // present is ~16 ms away) and hand back the last published distance.
+  std::unique_lock<std::mutex> lock(gMutex, std::try_to_lock);
+  if (!lock.owns_lock()) {
+    return gPublishedDistance.load(std::memory_order_relaxed);
+  }
   gHasReading = true;
   gLastFps = fps;
   gLastDistance = StepRenderDistance(gConfig, gState, fps, nowMs);
+  gPublishedDistance.store(gLastDistance, std::memory_order_relaxed);
   return gLastDistance;
 }
 
@@ -105,6 +117,7 @@ void ConfigureOptifineRenderDistance(int minDistance, int maxDistance, int fpsTh
   gConfig.stepSize = stepSize;
   gConfig.minDwellMs = minDwellMs;
   gState = RenderDistanceState{};
+  gPublishedDistance.store(0, std::memory_order_relaxed);
 }
 
 /** @brief The number of accepted render-distance changes so far. */
