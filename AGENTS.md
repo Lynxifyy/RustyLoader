@@ -188,3 +188,21 @@
 - `examples/` holds worked packs (`example_universe`, `sky_islands`); a `tests/examples.rs` in
   `singularity-core` parses them through the real code so a stale field fails the build.
 - See `docs/universe-format.md` and `docs/singularity-format.md`.
+
+## Preloader core (Rust) — the pure decision layer
+
+- `rust/preloader-core` holds the parts of the preloader that are pure functions: the Minecraft
+  version comparison, the per-field `GameHookRuleMerge`, the rule probe gate and the Bedrock offset
+  pack reader. It is an `rlib` + `cdylib` with a small C ABI (`preloader_merge_rules_json`,
+  `preloader_offsets_entity_seam`, `preloader_offsets_coverage`, `preloader_free_string`) in
+  `src/ffi.rs`; panics are caught and reported as `-1`/null, never unwound across the boundary.
+- The JNI exports and the in-process detours stay in C++: they must run on the game's render thread
+  and are arm64-specific. New *policy* belongs in the crate; new *wiring* belongs in C++.
+- `cargo test -p preloader-core` runs the 24 host tests. `cargo run -p preloader-core --bin
+  preloader-offsets -- inspect rust/preloader-core/data/offsets_26.60.json` prints the pack's
+  coverage; `entity-seam` exits 1 when the four entity-list offsets are absent.
+- The vendored 26.60 pack is 13/35 complete: the access chain and ECS seams resolve, but every
+  `entity_list` item (0/15) is missing. Do not invent those offsets; the crate reports the gap.
+- `SWEETLOADER_LIBRARY_NAME` (default `sweetloader`) renames the CMake target/output, so a client
+  can build this runtime beside the shipped sweetloader as `librustyloader.so`. The fetched
+  dependencies are guarded by their imported targets, so the second copy reuses the first.
