@@ -175,47 +175,81 @@ target_link_options(${SWEETLOADER_LIBRARY_NAME} PRIVATE
         $<$<PLATFORM_ID:Android>:-Wl,-z,max-page-size=16384>)
 
 include(FetchContent)
-FetchContent_Declare(
-        nlohmann_json
-        GIT_REPOSITORY https://github.com/nlohmann/json.git
-        # v3.11.3, pinned by commit so the build is reproducible (see NOTICE).
-        GIT_TAG 9cca280a4d0ccf0c08f47a99aa71d1b0e52f8d03
-)
-FetchContent_Declare(
-        boost_pfr
-        GIT_REPOSITORY https://github.com/boostorg/pfr.git
-        # boost-1.88.0, pinned by commit (see NOTICE).
-        GIT_TAG 3fe5ce61eee743c6da097c28bc0b84bdf29f6cc4
-)
-FetchContent_Declare(
-        magic_enum
-        GIT_REPOSITORY https://github.com/Neargye/magic_enum.git
-        # v0.9.7, pinned by commit (see NOTICE).
-        GIT_TAG e046b69a3736d314fad813e159b1c192eaef92cd
-)
-FetchContent_Declare(
-        fmt
-        GIT_REPOSITORY https://github.com/fmtlib/fmt.git
-        # 11.2.0, pinned by commit (see NOTICE).
-        GIT_TAG 40626af88bd7df9a5fb80be7b25ac85b122d6c21
-)
-FetchContent_Declare(
-        lunasvg
-        GIT_REPOSITORY https://github.com/sammycage/lunasvg.git
-        # v3.5.0, pinned by commit (see NOTICE).
-        GIT_TAG 83c58df8103dc7dca423dfd824992af94d49bed6
-        EXCLUDE_FROM_ALL
-)
+
+# Each dependency is guarded by its imported target. A parent project can build this runtime beside
+# the shipped sweetloader, which declares the same dependencies; re-running MakeAvailable for an
+# already-populated dependency from a sibling directory would try to create its targets twice.
 set(FMT_DOC OFF CACHE BOOL "Disable fmt docs" FORCE)
 set(FMT_TEST OFF CACHE BOOL "Disable fmt tests" FORCE)
 set(FMT_INSTALL OFF CACHE BOOL "Disable fmt install rules" FORCE)
 set(LUNASVG_BUILD_EXAMPLES OFF CACHE BOOL "Disable lunasvg examples" FORCE)
 set(LUNASVG_DISABLE_LOAD_SYSTEM_FONTS ON CACHE BOOL "Disable lunasvg system font scan" FORCE)
 
-set(_sweetloader_build_shared_libs ${BUILD_SHARED_LIBS})
-set(BUILD_SHARED_LIBS OFF)
-FetchContent_MakeAvailable(nlohmann_json boost_pfr magic_enum fmt lunasvg)
-set(BUILD_SHARED_LIBS ${_sweetloader_build_shared_libs})
+if(NOT TARGET nlohmann_json::nlohmann_json)
+    FetchContent_Declare(
+            nlohmann_json
+            GIT_REPOSITORY https://github.com/nlohmann/json.git
+            # v3.11.3, pinned by commit so the build is reproducible (see NOTICE).
+            GIT_TAG 9cca280a4d0ccf0c08f47a99aa71d1b0e52f8d03
+    )
+    set(_sweetloader_build_shared_libs ${BUILD_SHARED_LIBS})
+    set(BUILD_SHARED_LIBS OFF)
+    FetchContent_MakeAvailable(nlohmann_json)
+    set(BUILD_SHARED_LIBS ${_sweetloader_build_shared_libs})
+endif()
+
+if(NOT TARGET Boost::pfr)
+    FetchContent_Declare(
+            boost_pfr
+            GIT_REPOSITORY https://github.com/boostorg/pfr.git
+            # boost-1.88.0, pinned by commit (see NOTICE).
+            GIT_TAG 3fe5ce61eee743c6da097c28bc0b84bdf29f6cc4
+    )
+    set(_sweetloader_build_shared_libs ${BUILD_SHARED_LIBS})
+    set(BUILD_SHARED_LIBS OFF)
+    FetchContent_MakeAvailable(boost_pfr)
+    set(BUILD_SHARED_LIBS ${_sweetloader_build_shared_libs})
+endif()
+
+if(NOT TARGET magic_enum::magic_enum)
+    FetchContent_Declare(
+            magic_enum
+            GIT_REPOSITORY https://github.com/Neargye/magic_enum.git
+            # v0.9.7, pinned by commit (see NOTICE).
+            GIT_TAG e046b69a3736d314fad813e159b1c192eaef92cd
+    )
+    set(_sweetloader_build_shared_libs ${BUILD_SHARED_LIBS})
+    set(BUILD_SHARED_LIBS OFF)
+    FetchContent_MakeAvailable(magic_enum)
+    set(BUILD_SHARED_LIBS ${_sweetloader_build_shared_libs})
+endif()
+
+if(NOT TARGET fmt::fmt)
+    FetchContent_Declare(
+            fmt
+            GIT_REPOSITORY https://github.com/fmtlib/fmt.git
+            # 11.2.0, pinned by commit (see NOTICE).
+            GIT_TAG 40626af88bd7df9a5fb80be7b25ac85b122d6c21
+    )
+    set(_sweetloader_build_shared_libs ${BUILD_SHARED_LIBS})
+    set(BUILD_SHARED_LIBS OFF)
+    FetchContent_MakeAvailable(fmt)
+    set(BUILD_SHARED_LIBS ${_sweetloader_build_shared_libs})
+endif()
+
+if(NOT TARGET lunasvg::lunasvg)
+    FetchContent_Declare(
+            lunasvg
+            GIT_REPOSITORY https://github.com/sammycage/lunasvg.git
+            # v3.5.0, pinned by commit (see NOTICE).
+            GIT_TAG 83c58df8103dc7dca423dfd824992af94d49bed6
+            EXCLUDE_FROM_ALL
+    )
+    set(_sweetloader_build_shared_libs ${BUILD_SHARED_LIBS})
+    set(BUILD_SHARED_LIBS OFF)
+    FetchContent_MakeAvailable(lunasvg)
+    set(BUILD_SHARED_LIBS ${_sweetloader_build_shared_libs})
+endif()
 
 # --- Dear ImGui (vendored, not fetched) -------------------------------------------------------
 # The in-game Mod Menu is drawn with Dear ImGui on the game's own GL context, from inside the
