@@ -8,6 +8,8 @@ members = [
     "universe-jni",
     "singularity-jni",
     "preloader-core",
+    "packguard-core",
+    "packguard-jni",
     "caramel-cli",
 ]
 
