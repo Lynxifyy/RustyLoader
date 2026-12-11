@@ -2,7 +2,7 @@
 """Host tests for scripts/check_sources_listed.py.
 
 The checker exists because two kinds of drift fail silently: a new .cpp that never reaches
-SWEETLOADER_SOURCES is simply absent from the library, and a new host test that is never
+RUSTYLOADER_SOURCES is simply absent from the library, and a new host test that is never
 registered never runs. A checker that misses either is worse than none, so both are exercised
 here against a synthetic tree.
 """
@@ -16,7 +16,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 
 CMAKE_TEMPLATE = """\
 cmake_minimum_required(VERSION 3.22)
-set(SWEETLOADER_SOURCES
+set(RUSTYLOADER_SOURCES
         src/pl/Mod.cpp
         {extra}
 )
@@ -69,7 +69,7 @@ def test_agreement_is_clean():
 def test_unlisted_source_is_reported():
     module = load()
     with tempfile.TemporaryDirectory() as tmp:
-        # The file is on disk but not in SWEETLOADER_SOURCES.
+        # The file is on disk but not in RUSTYLOADER_SOURCES.
         root = make_tree(tmp, ["src/pl/Mod.cpp"], ["ModTest"])
         (root / "src/pl/Forgotten.cpp").write_text("// new\n", encoding="utf-8")
         problems = module.check(root)
