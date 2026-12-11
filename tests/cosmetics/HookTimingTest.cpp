@@ -58,7 +58,7 @@ void anUnnamedCallbackIsStillReported() {
   expect(report.find("999") != std::string::npos, "the cost is still reported");
 }
 
-void timingFollowsTheSweetLoaderDefine() {
+void timingFollowsTheRustyLoaderDefine() {
   // The gate is SWEETLOADER_HOOK_TIMING, not NDEBUG: the NDK toolchain defines NDEBUG even for the
   // debug build type, so NDEBUG cannot express "a debug build". The host test does not define it,
   // so this asserts the release behaviour; the debug build defines it from Gradle.
@@ -78,7 +78,7 @@ int main() {
   theBudgetIsFiftyMicroseconds();
   theReportNamesTheCallbackAndTheCost();
   anUnnamedCallbackIsStillReported();
-  timingFollowsTheSweetLoaderDefine();
+  timingFollowsTheRustyLoaderDefine();
 
   std::printf("HookTimingTest: %d checks passed\n", checks);
   return 0;

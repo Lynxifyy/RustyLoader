@@ -1,4 +1,4 @@
-name: SweetLoader CI
+name: RustyLoader CI
 
 # Every gate in this workflow is a real check, not a smoke test. The job fails on the first
 # one that breaks, because a green run is the claim that the library a client will load is the
@@ -56,7 +56,7 @@ jobs:
         env:
           # The suite fetches its nlohmann/json and fmt headers into a cache beside the checkout.
           # Point it at the runner's temp dir so nothing is written inside the workspace.
-          SWEETLOADER_HOST_CACHE: ${{ runner.temp }}/sweetloader-host-cache
+          RUSTYLOADER_HOST_CACHE: ${{ runner.temp }}/rustyloader-host-cache
         run: |
           set -euo pipefail
           bash tests/cosmetics/run_tests.sh 2>&1 | tee /tmp/host-tests.log
@@ -138,7 +138,7 @@ jobs:
       # CMakeLists.txt carries -Wall -Wextra plus -Werror=return-type and -Werror=format, so a
       # warning that matters already fails the build here. This step is the only one that compiles
       # the majority of the C++ (most of it is not host-compiled).
-      - name: Build libsweetloader.so
+      - name: Build librustyloader.so
         run: cmake --build build --parallel "$(nproc)"
 
       - name: Verify the built library
@@ -146,8 +146,8 @@ jobs:
           NDK: ${{ steps.ndk.outputs.ndk-path }}
         run: |
           set -euo pipefail
-          so=build/libsweetloader.so
-          [ -f "$so" ] || { echo "libsweetloader.so was not produced" >&2; exit 1; }
+          so=build/librustyloader.so
+          [ -f "$so" ] || { echo "librustyloader.so was not produced" >&2; exit 1; }
           nm="$(find "$NDK/toolchains/llvm/prebuilt" -name llvm-nm | head -1)"
           readelf="$(find "$NDK/toolchains/llvm/prebuilt" -name llvm-readelf | head -1)"
           echo "nm=$nm readelf=$readelf"
@@ -162,7 +162,7 @@ jobs:
 
           # 1. The ABI is the one the client ships.
           grep -q "AArch64" /tmp/elfheader.txt || {
-            echo "libsweetloader.so is not an AArch64 object" >&2; exit 1; }
+            echo "librustyloader.so is not an AArch64 object" >&2; exit 1; }
 
           # 2. JNI symbols bind to the org.chimeramc.client package. A rename of the launcher's
           #    package would otherwise produce a library that loads and then resolves nothing.
@@ -197,7 +197,7 @@ jobs:
           set -euo pipefail
           # The crate lib names are the file names the JNI loaders expect. A rename shows up here
           # rather than as an UnsatisfiedLinkError on a device.
-          for lib in libcaramel_universe.so libcaramel_singularity.so libsweetloader_nethernet.so; do
+          for lib in libcaramel_universe.so libcaramel_singularity.so librustyloader_nethernet.so; do
             f="rust/target/aarch64-linux-android/release/$lib"
             test -f "$f" || { echo "missing Rust cdylib: $f" >&2; exit 1; }
             echo "$f: $(stat -c %s "$f") bytes"
@@ -206,14 +206,14 @@ jobs:
       - name: Upload the native artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: sweetloader-native-arm64-v8a
+          name: rustyloader-native-arm64-v8a
           if-no-files-found: error
           retention-days: 14
           path: |
-            build/libsweetloader.so
+            build/librustyloader.so
             rust/target/aarch64-linux-android/release/libcaramel_universe.so
             rust/target/aarch64-linux-android/release/libcaramel_singularity.so
-            rust/target/aarch64-linux-android/release/libsweetloader_nethernet.so
+            rust/target/aarch64-linux-android/release/librustyloader_nethernet.so
 
   repo-integrity:
     name: Repo integrity

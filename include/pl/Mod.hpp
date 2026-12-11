@@ -22,7 +22,7 @@ namespace pl::mod {
 inline constexpr const char *ModRegistrationSymbol = "PLGetModRegistration";
 
 /**
- * @brief Manifest and filesystem metadata resolved by the sweetloader.
+ * @brief Manifest and filesystem metadata resolved by the rustyloader.
  */
 struct ModInfo {
   std::string id;
@@ -321,7 +321,7 @@ PL_EXPORT ::pl::mod::ModRegistration *PLGetModRegistration();
 } // extern "C"
 
 /**
- * @brief Registers a mod instance with the sweetloader.
+ * @brief Registers a mod instance with the rustyloader.
  */
 #define PL_REGISTER_MOD(TYPE, INSTANCE_EXPR)                                   \
   namespace {                                                                  \

@@ -216,7 +216,7 @@ void DispatchRenderCallbacks() {
     try {
       callback(context);
     } catch (...) {
-      sweetLoaderLogger.warn("Render callback threw; frame continues");
+      rustyLoaderLogger.warn("Render callback threw; frame continues");
     }
   });
 }

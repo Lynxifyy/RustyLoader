@@ -117,7 +117,7 @@ def main() -> int:
     parser.add_argument(
         "--root",
         default=str(pathlib.Path(__file__).resolve().parent.parent),
-        help="the sweetloader checkout to check",
+        help="the rustyloader checkout to check",
     )
     args = parser.parse_args()
 

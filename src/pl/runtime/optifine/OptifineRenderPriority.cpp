@@ -71,14 +71,14 @@ bool TryApplyToThread(pid_t tid, OptifineItemState &state) {
       gAppliedMode.store(static_cast<int>(AppliedMode::Nice), std::memory_order_relaxed);
       state.needsRestart = false;
       MarkOptifineActive(state, "render thread niceness -8 (SCHED_FIFO refused)");
-      sweetLoaderLogger.info(
+      rustyLoaderLogger.info(
           "Optifine render priority: tid {} SCHED_FIFO refused; niceness set to {}", tid,
           kRenderNice);
       return true;
     }
     // The game runs fine on the default scheduler; say so rather than pretending the item applied.
     MarkOptifineSkipped(state, "render thread found, real-time scheduling and nice refused");
-    sweetLoaderLogger.warn(
+    rustyLoaderLogger.warn(
         "Optifine render priority: SCHED_FIFO and nice {} refused for tid {} (errno {})", kRenderNice,
         tid, errno);
     return false;
@@ -91,7 +91,7 @@ bool TryApplyToThread(pid_t tid, OptifineItemState &state) {
   gAppliedMode.store(static_cast<int>(AppliedMode::Realtime), std::memory_order_relaxed);
   state.needsRestart = false;
   MarkOptifineActive(state, "render thread SCHED_FIFO priority 1");
-  sweetLoaderLogger.info(
+  rustyLoaderLogger.info(
       "Optifine render priority: tid {} {}->{} policy {}->{}", tid, oldPriority,
       newPriority, oldPolicy, newPolicy);
   return true;

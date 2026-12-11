@@ -72,7 +72,7 @@ GlesFunctions ResolveGles() {
 
   void *handle = LoadGlesLibrary();
   if (!handle) {
-    sweetLoaderLogger.warn("GLES probe: no GLES library loaded (RenderDragon may be Vulkan-only)");
+    rustyLoaderLogger.warn("GLES probe: no GLES library loaded (RenderDragon may be Vulkan-only)");
     return g_gles;
   }
 
@@ -142,9 +142,9 @@ GlesFunctions ResolveGles() {
   dlclose(handle);
 
   if (g_gles.usable()) {
-    sweetLoaderLogger.info("GLES probe: surface resolved and usable");
+    rustyLoaderLogger.info("GLES probe: surface resolved and usable");
   } else {
-    sweetLoaderLogger.warn("GLES probe: GLES library loaded but core symbols missing");
+    rustyLoaderLogger.warn("GLES probe: GLES library loaded but core symbols missing");
   }
   return g_gles;
 }
@@ -209,7 +209,7 @@ GpuStrings ReadGpuStrings() {
   g_gpuStringsRead.store(true, std::memory_order_release);
 
   const auto family = static_cast<GpuFamily>(g_gpuFamily.load(std::memory_order_relaxed));
-  sweetLoaderLogger.info("GLES probe: GPU vendor '{}', renderer '{}' -> family {}",
+  rustyLoaderLogger.info("GLES probe: GPU vendor '{}', renderer '{}' -> family {}",
                        g_gpuStrings.vendor, g_gpuStrings.renderer, GpuFamilyName(family));
   return g_gpuStrings;
 }

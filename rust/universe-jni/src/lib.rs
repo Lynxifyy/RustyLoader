@@ -35,7 +35,7 @@ pub mod berry;
 pub mod loader;
 
 /// The log tag every message from this library carries.
-pub const LOG_TAG: &str = "SweetLoader";
+pub const LOG_TAG: &str = "RustyLoader";
 
 /// The client version this build of the loader ships with, used only when the launcher has not
 /// supplied the running client's own version. The crate's `CARGO_PKG_VERSION` is `1.0.0`, which

@@ -206,14 +206,14 @@ std::optional<GameHookSignatures> LoadConfiguredGameHookSignatures() {
 
   auto document = LoadRulesDocument(rulesPath);
   if (!document) {
-    sweetLoaderLogger.warn("SweetLoader runtime data is unavailable: {}",
+    rustyLoaderLogger.warn("RustyLoader runtime data is unavailable: {}",
                           rulesPath.empty() ? "<empty>" : rulesPath);
     return std::nullopt;
   }
 
   const nlohmann::json &root = *document;
   if (!root.is_object()) {
-    sweetLoaderLogger.warn("SweetLoader runtime data JSON is invalid");
+    rustyLoaderLogger.warn("RustyLoader runtime data JSON is invalid");
     return std::nullopt;
   }
 
@@ -225,7 +225,7 @@ std::optional<GameHookSignatures> LoadConfiguredGameHookSignatures() {
 
   auto rulesIt = root.find("rules");
   if (rulesIt == root.end() || !rulesIt->is_array()) {
-    sweetLoaderLogger.warn("SweetLoader runtime data missing rules array");
+    rustyLoaderLogger.warn("RustyLoader runtime data missing rules array");
     return std::nullopt;
   }
 
@@ -242,14 +242,14 @@ std::optional<GameHookSignatures> LoadConfiguredGameHookSignatures() {
 
   auto merged = MergeHookRuleForVersion(root, minecraftVersion);
   if (!merged) {
-    sweetLoaderLogger.warn("No valid SweetLoader runtime data matches Minecraft {}",
+    rustyLoaderLogger.warn("No valid RustyLoader runtime data matches Minecraft {}",
                          minecraftVersion.empty() ? "<unknown>" : minecraftVersion);
     return std::nullopt;
   }
 
   auto signatures = ParseHookSignatures(*merged);
   if (!signatures) {
-    sweetLoaderLogger.warn("Merged SweetLoader runtime data is incomplete for Minecraft {}",
+    rustyLoaderLogger.warn("Merged RustyLoader runtime data is incomplete for Minecraft {}",
                          minecraftVersion.empty() ? "<unknown>" : minecraftVersion);
     return std::nullopt;
   }
@@ -283,7 +283,7 @@ std::optional<GameHookSignatures> LoadConfiguredGameHookSignatures() {
   }
 
   g_rulesLoaded.store(true, std::memory_order_release);
-  sweetLoaderLogger.info("Loaded SweetLoader runtime data for Minecraft {} ({} matching rule(s))",
+  rustyLoaderLogger.info("Loaded RustyLoader runtime data for Minecraft {} ({} matching rule(s))",
                        minecraftVersion.empty() ? "<unknown>" : minecraftVersion, matchCount);
   return signatures;
 }

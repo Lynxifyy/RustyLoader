@@ -233,7 +233,7 @@ return nullptr;
 const size_t maxArrayLength =
         static_cast<size_t>(std::numeric_limits<jsize>::max());
 if (iconData.size() > maxArrayLength) {
-sweetLoaderLogger.error("Registered button icon is too large to marshal to "
+rustyLoaderLogger.error("Registered button icon is too large to marshal to "
 "Java: {}",
 iconData.size());
 return nullptr;
@@ -344,7 +344,7 @@ const size_t maxArrayLength =
         static_cast<size_t>(std::numeric_limits<jsize>::max());
 if (commandCount > maxArrayLength ||
 commandCount > maxArrayLength / kRectFieldsPerCommand) {
-sweetLoaderLogger.error("Too many draw commands to marshal to Java: {}",
+rustyLoaderLogger.error("Too many draw commands to marshal to Java: {}",
 commandCount);
 return nullptr;
 }
@@ -502,7 +502,7 @@ return nullptr;
 const size_t maxArrayLength =
         static_cast<size_t>(std::numeric_limits<jsize>::max());
 if (fontData.size() > maxArrayLength) {
-sweetLoaderLogger.error(
+rustyLoaderLogger.error(
 "Registered font is too large to marshal to Java: {}", fontData.size());
 return nullptr;
 }
@@ -542,7 +542,7 @@ return nullptr;
 const size_t maxArrayLength =
         static_cast<size_t>(std::numeric_limits<jsize>::max());
 if (imageData.size() > maxArrayLength) {
-sweetLoaderLogger.error("Registered image is too large to marshal to Java: {}",
+rustyLoaderLogger.error("Registered image is too large to marshal to Java: {}",
 imageData.size());
 return nullptr;
 }

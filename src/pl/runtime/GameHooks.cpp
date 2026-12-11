@@ -55,7 +55,7 @@ ResolvedHookSites g_resolvedSites;
 std::atomic_bool g_resolveStarted{false};
 std::once_flag g_armOnce;
 
-// The deferred-install gate. Armed at sweetloader init; ticked from the game's frame pump. Guarded by
+// The deferred-install gate. Armed at rustyloader init; ticked from the game's frame pump. Guarded by
 // an atomic flag so the common per-frame path is a single load and returns.
 HookInstallGate g_installGate;
 std::atomic_bool g_installArmed{false};
@@ -134,8 +134,8 @@ void StartHookSiteResolution();
 void ResolveHookSitesOnWorker() {
   auto signatures = LoadConfiguredGameHookSignatures();
   if (!signatures) {
-    sweetLoaderLogger.info(
-        "SweetLoader hook signature scan deferred: the signature rules are not loaded yet");
+    rustyLoaderLogger.info(
+        "RustyLoader hook signature scan deferred: the signature rules are not loaded yet");
     g_resolveStarted.store(false, std::memory_order_release);
     return;
   }
@@ -169,8 +169,8 @@ void ResolveHookSitesOnWorker() {
     std::lock_guard<std::mutex> lock(g_resolveMutex);
     g_resolvedSites = sites;
   }
-  sweetLoaderLogger.info(
-      "SweetLoader hook signature scan finished (pause/HUD targets resolved: {}/5)",
+  rustyLoaderLogger.info(
+      "RustyLoader hook signature scan finished (pause/HUD targets resolved: {}/5)",
       static_cast<int>(sites.pauseDtor != 0) + static_cast<int>(sites.pauseOpen != 0) +
           static_cast<int>(sites.hudDtor != 0) + static_cast<int>(sites.hudOpen != 0) +
           static_cast<int>(sites.isShowingMenu != 0));
@@ -187,13 +187,13 @@ bool InstallHook(uintptr_t target, pl::memory::FuncPtr detour,
                  pl::memory::FuncPtr *original,
                  const char *name) {
   if (!target) {
-    sweetLoaderLogger.warn("SweetLoader hook target is missing: {}", name);
+    rustyLoaderLogger.warn("RustyLoader hook target is missing: {}", name);
     return false;
   }
 
   if (pl::memory::hook(reinterpret_cast<pl::memory::FuncPtr>(target), detour,
                        original, pl::memory::HookPriority::Normal, name) != 0) {
-    sweetLoaderLogger.warn("Failed to install SweetLoader hook: {}", name);
+    rustyLoaderLogger.warn("Failed to install RustyLoader hook: {}", name);
     return false;
   }
   return true;
@@ -214,8 +214,8 @@ bool InstallHookBatch(const std::vector<PendingHook> &batch) {
 
   for (const auto &h : batch) {
     if (!InstallHook(h.target, h.detour, h.original, h.name)) {
-      sweetLoaderLogger.error(
-          "SweetLoader hook install aborted at '{}'; rolling back {} hook(s) already "
+      rustyLoaderLogger.error(
+          "RustyLoader hook install aborted at '{}'; rolling back {} hook(s) already "
           "installed",
           h.name, installed.size());
       for (const auto *done : installed) {
@@ -254,8 +254,8 @@ void InitGameHooks() {
   // PumpGameHookInstall after delivery then gets a clean attempt instead of permanently skipping
   // cosmetics.
   if (!GameHookRulesConfigured()) {
-    sweetLoaderLogger.warn(
-        "SweetLoader signature rules were not delivered; deferring hook install (will retry "
+    rustyLoaderLogger.warn(
+        "RustyLoader signature rules were not delivered; deferring hook install (will retry "
         "when they arrive)");
     return;
   }
@@ -280,8 +280,8 @@ void InitGameHooks() {
   if (!sites.ready) {
     // The background scan has not finished (or the rules arrived after it ran). Leave the install
     // unresolved so the gate schedules another attempt; the next tick retries the scan.
-    sweetLoaderLogger.info(
-        "SweetLoader hook install waiting for the background signature scan");
+    rustyLoaderLogger.info(
+        "RustyLoader hook install waiting for the background signature scan");
     StartHookSiteResolution();
     return;
   }
@@ -309,8 +309,8 @@ void InitGameHooks() {
 
   if (!sites.pauseDtor || !sites.pauseOpen || !sites.hudDtor || !sites.hudOpen ||
       !sites.isShowingMenu) {
-    sweetLoaderLogger.warn(
-        "SweetLoader runtime data is incomplete; game-only overlays remain hidden");
+    rustyLoaderLogger.warn(
+        "RustyLoader runtime data is incomplete; game-only overlays remain hidden");
     g_installDone = true;
     g_installResolved.store(true, std::memory_order_release);
     return;
@@ -347,8 +347,8 @@ void InitGameHooks() {
   }, /*fromInstall=*/true);
 
   if (!InstallHookBatch(overlayHooks)) {
-    sweetLoaderLogger.warn(
-        "SweetLoader runtime hooks are incomplete; game-only overlays remain hidden");
+    rustyLoaderLogger.warn(
+        "RustyLoader runtime hooks are incomplete; game-only overlays remain hidden");
     g_installDone = true;
     g_installResolved.store(true, std::memory_order_release);
     return;
@@ -357,7 +357,7 @@ void InitGameHooks() {
   g_overlayHooksInstalled.store(true, std::memory_order_relaxed);
   g_installDone = true;
   g_installResolved.store(true, std::memory_order_release);
-  sweetLoaderLogger.info("SweetLoader runtime hooks installed (5/5)");
+  rustyLoaderLogger.info("RustyLoader runtime hooks installed (5/5)");
 }
 
 void ArmGameHookInstall() {
@@ -368,8 +368,8 @@ void ArmGameHookInstall() {
     // install only has to patch. The scan is read-only and the module is already mapped by the time
     // the enable entry runs.
     StartHookSiteResolution();
-    sweetLoaderLogger.info(
-        "SweetLoader hook install armed; resolving signatures in the background until the game "
+    rustyLoaderLogger.info(
+        "RustyLoader hook install armed; resolving signatures in the background until the game "
         "runtime is up");
   });
 }
@@ -442,14 +442,14 @@ bool PumpGameHookInstall() {
     // leaving the game vanilla rather than patching something half-mapped.
     if (g_installGiveUps.fetch_add(1, std::memory_order_relaxed) + 1 >= kMaxGiveUps) {
       g_installResolved.store(true, std::memory_order_release);
-      sweetLoaderLogger.warn(
-          "SweetLoader hook install gave up after {} attempts; the runtime did not come up",
+      rustyLoaderLogger.warn(
+          "RustyLoader hook install gave up after {} attempts; the runtime did not come up",
           g_installGiveUps.load(std::memory_order_relaxed));
       return true;
     }
     g_installGate.start(nowMs + kGiveUpBackoffMs);
-    sweetLoaderLogger.warn(
-        "SweetLoader hook install wait exceeded the gate budget after {} frame tick(s); retrying in "
+    rustyLoaderLogger.warn(
+        "RustyLoader hook install wait exceeded the gate budget after {} frame tick(s); retrying in "
         "{}ms",
         g_installGate.frameTicks(), kGiveUpBackoffMs);
     return false;
@@ -459,20 +459,20 @@ bool PumpGameHookInstall() {
   // deferral is not a permanent skip, so the gate is re-armed to schedule another attempt. Without
   // the re-arm the gate would already be resolved and every later tick would report Wait, losing the
   // install for the whole session even after the rules arrived.
-  sweetLoaderLogger.info("SweetLoader hook install running after {} frame tick(s)",
+  rustyLoaderLogger.info("RustyLoader hook install running after {} frame tick(s)",
                        g_installGate.frameTicks());
   InitGameHooks();
   if (GameHookInstallResolved()) return true;
   if (g_installGate.deferredCount() >= HookInstallGate::kMaxDefers) {
     g_installResolved.store(true, std::memory_order_release);
-    sweetLoaderLogger.warn(
-        "SweetLoader hook install deferred {} times; the signature rules never arrived, leaving the "
+    rustyLoaderLogger.warn(
+        "RustyLoader hook install deferred {} times; the signature rules never arrived, leaving the "
         "game unpatched", g_installGate.deferredCount());
     return true;
   }
   g_installGate.defer(nowMs);
-  sweetLoaderLogger.warn(
-      "SweetLoader hook install deferred (signature rules not delivered yet); retrying on a later "
+  rustyLoaderLogger.warn(
+      "RustyLoader hook install deferred (signature rules not delivered yet); retrying on a later "
       "frame tick");
   return false;
 }

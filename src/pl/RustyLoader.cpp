@@ -21,13 +21,13 @@ namespace {
 jboolean LoadModFromJava(JNIEnv *env, jstring libPath, jstring modRootPath) {
   JavaVM *vm = pl::runtime::GetJavaVm();
   if (!vm) {
-    sweetLoaderLogger.error("JavaVM is not initialized");
+    rustyLoaderLogger.error("JavaVM is not initialized");
     return JNI_FALSE;
   }
 
   const char *path = env->GetStringUTFChars(libPath, nullptr);
   if (!path) {
-    sweetLoaderLogger.error("Failed to access mod library path");
+    rustyLoaderLogger.error("Failed to access mod library path");
     return JNI_FALSE;
   }
 
@@ -37,7 +37,7 @@ jboolean LoadModFromJava(JNIEnv *env, jstring libPath, jstring modRootPath) {
     sourcePath = env->GetStringUTFChars(modRootPath, nullptr);
     if (!sourcePath) {
       env->ReleaseStringUTFChars(libPath, path);
-      sweetLoaderLogger.error("Failed to access original mod root path");
+      rustyLoaderLogger.error("Failed to access original mod root path");
       return JNI_FALSE;
     }
     sourceModDirectory = std::filesystem::path(sourcePath);
@@ -151,7 +151,7 @@ Java_org_chimeramc_client_core_mods_ModManager_nativeGameHookRulesSummary(JNIEnv
 }
 
 // Per-feature hook availability, as one JSON object the diagnostics page prints verbatim.
-// "The sweetloader loaded" and "this feature works" are different questions; this answers the second
+// "The rustyloader loaded" and "this feature works" are different questions; this answers the second
 // one so a single missing signature does not read as "nothing works".
 JNIEXPORT jstring JNICALL
 Java_org_chimeramc_client_core_mods_ModManager_nativeFeatureAvailability(
@@ -198,17 +198,17 @@ Java_org_chimeramc_client_preloader_PreloaderInput_nativeReadLocalPlayerHealth(
 // These are the entry points a mod or embedder may rely on by name. They are versioned so a
 // mismatch is refused with a clear message rather than a missing symbol or a silent misread.
 
-/// The sweetloader's C ABI version. Bump when a signature in this file changes meaning.
-#define PL_SWEETLOADER_ABI_VERSION 1
+/// The rustyloader's C ABI version. Bump when a signature in this file changes meaning.
+#define PL_RUSTYLOADER_ABI_VERSION 1
 
-// Returns the ABI version this sweetloader was built with. A host that loaded a sweetloader expecting a
+// Returns the ABI version this rustyloader was built with. A host that loaded a rustyloader expecting a
 // newer ABI compares this and refuses to use the surface rather than calling into it blind.
-extern "C" PL_EXPORT int pl_get_abi_version() { return PL_SWEETLOADER_ABI_VERSION; }
+extern "C" PL_EXPORT int pl_get_abi_version() { return PL_RUSTYLOADER_ABI_VERSION; }
 
 // The Java-side read of the same value, so the launcher can compare before it uses the surface.
 JNIEXPORT jint JNICALL
 Java_org_chimeramc_client_preloader_PreloaderInput_nativeAbiVersion(JNIEnv *, jclass) {
-  return PL_SWEETLOADER_ABI_VERSION;
+  return PL_RUSTYLOADER_ABI_VERSION;
 }
 
 // Bounds the module-handle cache. The launcher calls this from Application.onTrimMemory, so a

@@ -182,7 +182,7 @@ bool InitNativeCosmeticRenderHook(std::size_t vtableIndex) {
       "18LivePlayerRenderer", "variable.player_x_rotation", kGameModule, 200);
   if (!renderCheck) {
     if (!pl::runtime::MatchesConfiguredVersion(kVerifiedMinVersion, kVerifiedMaxVersion)) {
-      sweetLoaderLogger.warn(
+      rustyLoaderLogger.warn(
           "Native cosmetics: build outside the verified range {}-{} and the live probe found no "
           "render slot; not hooking the render seam",
           kVerifiedMinVersion, kVerifiedMaxVersion);
@@ -194,7 +194,7 @@ bool InitNativeCosmeticRenderHook(std::size_t vtableIndex) {
     }
   }
   if (!renderCheck) {
-    sweetLoaderLogger.warn(
+    rustyLoaderLogger.warn(
         "Native cosmetics: LivePlayerRenderer render entry unresolved; keeping the pack path");
     return false;
   }
@@ -209,10 +209,10 @@ bool InitNativeCosmeticRenderHook(std::size_t vtableIndex) {
   // thread during init) and the render path uses whatever is published when it is ready, falling
   // back to the live local-player pose (position + rotation) until then.
   pl::render::CameraSource::ResolveAsync();
-  sweetLoaderLogger.info(
+  rustyLoaderLogger.info(
       "Native cosmetics: camera scan started; anchoring via local-player pose until it resolves");
 
-  sweetLoaderLogger.info("Native cosmetics: registered post-render callback");
+  rustyLoaderLogger.info("Native cosmetics: registered post-render callback");
   return true;
 }
 

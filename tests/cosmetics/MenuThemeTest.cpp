@@ -5,7 +5,7 @@
  * <p>The launcher registers the in-game menu's faces from the game activity, before any frame has
  * created the ImGui context. `AddFont` used to call `ImGui::GetIO()` unconditionally, which
  * dereferences a null context and SIGSEGVs the game process (fault address 0x38, inside
- * libsweetloader.so, one second after the graphics context was gained). A registration that arrives
+ * librustyloader.so, one second after the graphics context was gained). A registration that arrives
  * early must park itself, and it must own the bytes: on device the caller's buffer is a JNI
  * temporary that dies with the call, while ImGui reads the face when it builds the atlas.
  */

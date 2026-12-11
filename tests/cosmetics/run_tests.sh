@@ -18,7 +18,7 @@ if [[ -z "$nlohmann" || ! -f "$nlohmann/nlohmann/json.hpp" ]]; then
   # Fetch the single-header release into a cache next to the checkout, so the run is reproducible
   # whether this tree is the submodule inside the client or a standalone clone in CI. The cache is
   # not written inside the checkout, which a read-only or oddly mounted tree would reject.
-  nlohmann="${SWEETLOADER_HOST_CACHE:-$root/../.host-tools}/nlohmann/include"
+  nlohmann="${RUSTYLOADER_HOST_CACHE:-${SWEETLOADER_HOST_CACHE:-$root/../.host-tools}}/nlohmann/include"
   if [[ ! -f "$nlohmann/nlohmann/json.hpp" ]]; then
     mkdir -p "$nlohmann/nlohmann"
     echo "Fetching nlohmann/json single header..." >&2
@@ -100,7 +100,7 @@ fi
 if [[ -z "$fmt_include" || ! -f "$fmt_include/fmt/format.h" ]]; then
   # 11.2.0, the commit CMakeLists.txt pins. Cached beside the checkout for the same reason as
   # nlohmann/json above.
-  fmt_include="${SWEETLOADER_HOST_CACHE:-$root/../.host-tools}/fmt/include"
+  fmt_include="${RUSTYLOADER_HOST_CACHE:-${SWEETLOADER_HOST_CACHE:-$root/../.host-tools}}/fmt/include"
   if [[ ! -f "$fmt_include/fmt/format.h" ]]; then
     mkdir -p "$fmt_include"
     echo "Fetching fmt headers..." >&2
@@ -155,7 +155,7 @@ compile_run VersionCompareTest \
 # The in-game Mod Menu's font registration. The launcher pushes the faces from the game activity,
 # before any frame has created the ImGui context, so a registration that touches ImGui there
 # dereferences a null context and takes the game process down (BETA7: fault 0x38 inside
-# libsweetloader.so, about a second after the graphics context was gained). Compiled by hand because
+# librustyloader.so, about a second after the graphics context was gained). Compiled by hand because
 # it links the vendored ImGui core rather than a single pure source file, and it is given a real face
 # because the atlas only reads the bytes when it builds.
 echo "== MenuThemeTest =="

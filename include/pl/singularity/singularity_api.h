@@ -105,7 +105,7 @@ typedef struct singularity_host {
    */
   uint32_t (*get_block)(int32_t x, int32_t y, int32_t z);
 
-  /** @brief Logs a line to the loader's log (Logcat tag `SweetLoader.Singularity`). */
+  /** @brief Logs a line to the loader's log (Logcat tag `RustyLoader.Singularity`). */
   void (*log)(int level, const char *message);
 } singularity_host_t;
 

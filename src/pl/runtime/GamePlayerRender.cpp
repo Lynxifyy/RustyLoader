@@ -216,7 +216,7 @@ void HookRender(void *a, void *b, void *c, void *d, void *e, void *f, void *g, v
       if (pl::runtime::HookOverBudget(elapsedUs)) {
         static OnceReport reported;
         if (reported.shouldReport()) {
-          sweetLoaderLogger.warn("{}", pl::runtime::HookBudgetReport("post-render", elapsedUs));
+          rustyLoaderLogger.warn("{}", pl::runtime::HookBudgetReport("post-render", elapsedUs));
         }
       }
     } else {
@@ -272,7 +272,7 @@ void InitPlayerRenderSource(std::size_t vtableIndex) {
       pl::runtime::EvaluateConfiguredFeatureGate(pl::runtime::HookFeature::PlayerRender);
   if (gate == FeatureGate::ProbeUnresolved || gate == FeatureGate::ProbeMissing) {
     refuse(kReasonProbeGate);
-    sweetLoaderLogger.warn(
+    rustyLoaderLogger.warn(
         "Player-render feed: the matching rule's probe for the render seam did not resolve ({}); "
         "native cosmetics stay on the resource-pack path",
         pl::runtime::FeatureGateLabel(gate));
@@ -300,7 +300,7 @@ void InitPlayerRenderSource(std::size_t vtableIndex) {
     // slot.
     if (!MatchesConfiguredVersion(kVerifiedMinVersion, kVerifiedMaxVersion)) {
       refuse(kReasonVersionGate);
-      sweetLoaderLogger.warn(
+      rustyLoaderLogger.warn(
           "Player-render feed: running build is outside the verified range {}-{} and the live "
           "probe found no render slot; native cosmetics stay on the resource-pack path",
           kVerifiedMinVersion, kVerifiedMaxVersion);
@@ -311,7 +311,7 @@ void InitPlayerRenderSource(std::size_t vtableIndex) {
   }
   if (!renderFn) {
     refuse(kReasonSlotUnresolved);
-    sweetLoaderLogger.warn(
+    rustyLoaderLogger.warn(
         "Player-render feed: LivePlayerRenderer slot unresolved; native cosmetics "
         "stay on the resource-pack path");
     return;
@@ -321,7 +321,7 @@ void InitPlayerRenderSource(std::size_t vtableIndex) {
   // so the widened version gate cannot turn a wrong slot into a render-thread fault.
   if (!pl::memory::isExecutableAddress(renderFn, kGameModule)) {
     refuse(kReasonNotExecutable);
-    sweetLoaderLogger.warn(
+    rustyLoaderLogger.warn(
         "Player-render feed: LivePlayerRenderer slot {} did not resolve to executable code; "
         "skipping the hook",
         slot);
@@ -334,11 +334,11 @@ void InitPlayerRenderSource(std::size_t vtableIndex) {
                        pl::memory::HookPriority::Normal,
                        "LivePlayerRenderer::render") != 0) {
     refuse(kReasonHookFailed);
-    sweetLoaderLogger.warn(
+    rustyLoaderLogger.warn(
         "Player-render feed: hook install failed; native cosmetics stay on the "
         "resource-pack path");
   } else {
-    sweetLoaderLogger.info("Player-render feed: LivePlayerRenderer::render hooked (slot {})",
+    rustyLoaderLogger.info("Player-render feed: LivePlayerRenderer::render hooked (slot {})",
                          slot);
     g_renderFailureReason.store(0, std::memory_order_relaxed);
     g_resolvedSlot.store(slot, std::memory_order_relaxed);

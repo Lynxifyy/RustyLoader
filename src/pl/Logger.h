@@ -2,4 +2,4 @@
 
 #include "pl/Logger.hpp"
 
-inline auto &sweetloader_logger = sweetLoaderLogger;
+inline auto &rustyloader_logger = rustyLoaderLogger;

@@ -361,13 +361,13 @@ bool InstallPresentFrameEffect() {
     return g_live.load(std::memory_order_relaxed);
   }
   if (!pl::runtime::IsSwapFrameBoundaryLive()) {
-    sweetLoaderLogger.info(
+    rustyLoaderLogger.info(
         "Present-frame effect: no present hook on this build; frame generation and motion blur stay "
         "unavailable");
     return false;
   }
   if (!IsEglContextCurrent()) {
-    sweetLoaderLogger.info("Present-frame effect: no EGL context yet; will retry when one is current");
+    rustyLoaderLogger.info("Present-frame effect: no EGL context yet; will retry when one is current");
     // Not an error: the context may not be current at install time. Leave the install flag false so a
     // later call retries; report not-live for now.
     g_installed.store(false, std::memory_order_relaxed);
@@ -375,12 +375,12 @@ bool InstallPresentFrameEffect() {
   }
   const GlesFunctions gles = ResolveGles();
   if (!gles.usable() || !BuildProgram(gles)) {
-    sweetLoaderLogger.warn(
+    rustyLoaderLogger.warn(
         "Present-frame effect: GL path unavailable (no shader program); the effects stay off");
     return false;
   }
   g_live.store(true, std::memory_order_relaxed);
-  sweetLoaderLogger.info("Present-frame effect: seam live");
+  rustyLoaderLogger.info("Present-frame effect: seam live");
   return true;
 }
 

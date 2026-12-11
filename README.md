@@ -1,11 +1,11 @@
-# SweetLoader
+# RustyLoader
 
-SweetLoader is the native runtime that maps into the Minecraft Bedrock process and exposes hook,
+RustyLoader is the native runtime that maps into the Minecraft Bedrock process and exposes hook,
 signature, memory and input primitives to the Glowberry Client launcher and to native mods. It is
 the engine behind CaramelClient's `.universe` and `.singularity` mod formats.
 
 It is a **shared library**, not an app. The launcher's `MinecraftActivity` calls
-`System.loadLibrary("sweetloader")`, which maps it into the game's own process — that is the point:
+`System.loadLibrary("rustyloader")`, which maps it into the game's own process — that is the point:
 a mod's hooks must run in the address space of `libminecraftpe.so`.
 
 ## What it does
@@ -39,8 +39,8 @@ docs/           per-area notes
 
 ## Building
 
-The sweetloader is built as part of the client APK; you normally do not build it on its own. The
-client's `app/build.gradle` adds `app/src/main/cpp/sweetloader` as a CMake subdirectory, and the
+The rustyloader is built as part of the client APK; you normally do not build it on its own. The
+client's `app/build.gradle` adds `app/src/main/cpp/rustyloader` as a CMake subdirectory, and the
 NDK toolchain compiles it for `arm64-v8a`.
 
 To build it directly:
@@ -111,8 +111,8 @@ the library a client loads is the library the sources describe. Four jobs, each 
 | --- | --- |
 | `host-tests` | The C++ suite (57 tests, including the TSAN ones) passes on the host, with no sanitizer silently skipped. |
 | `rust` | `cargo fmt --check`, `cargo clippy -D clippy::correctness` and `cargo test --workspace` (249 tests) are clean on a pinned toolchain. |
-| `native-build` | `libsweetloader.so` and the three Rust cdylibs cross-compile for arm64-v8a on the NDK the client pins, and the built `.so` exports the JNI and SDK symbols with no static-archive leakage. |
-| `repo-integrity` | No `.cpp` is missing from `SWEETLOADER_SOURCES`, no host test is unregistered, every fetched dependency is pinned to a commit and attributed in `NOTICE`, and the tooling's own tests pass. |
+| `native-build` | `librustyloader.so` and the three Rust cdylibs cross-compile for arm64-v8a on the NDK the client pins, and the built `.so` exports the JNI and SDK symbols with no static-archive leakage. |
+| `repo-integrity` | No `.cpp` is missing from `RUSTYLOADER_SOURCES`, no host test is unregistered, every fetched dependency is pinned to a commit and attributed in `NOTICE`, and the tooling's own tests pass. |
 
 The two drift checks are also runnable by hand:
 
@@ -132,7 +132,7 @@ been formatted, so the gate is what keeps it that way.
 ## Writing a mod against it
 
 A mod is a shared library that the client's mod loader `dlopen`s. It includes the public headers
-under `include/pl/` and links against the sweetloader, which is already resident in the process:
+under `include/pl/` and links against the rustyloader, which is already resident in the process:
 
 ```cpp
 #include "pl/memory/Signature.hpp"
@@ -166,7 +166,7 @@ Notes that matter:
 ## ABI policy
 
 The public surface is the C++ headers under `include/pl/`, plus the C entry points in
-`src/pl/legacy/`. A mod that links against the sweetloader is coupled to that surface: an exported
+`src/pl/legacy/`. A mod that links against the rustyloader is coupled to that surface: an exported
 function's signature or a header's layout must not change without a version bump and a note here.
 The `pl::memory::hook` signature is the clearest example — it is a parameter list, not a default
 argument, so that a mod built against a different arity fails to load loudly rather than binding to
@@ -180,7 +180,7 @@ the wrong function.
 - `docs/mce-image-pipeline.md` — the engine image-loader seam.
 - `docs/native-cosmetic-render-route.md` — why the engine-geometry route is not reachable.
 - `docs/resource-pack-reload.md` — why an in-place pack reload is not implemented.
-- `docs/sweetloader-item-status.md` — per-item status of the hardening work.
+- `docs/rustyloader-item-status.md` — per-item status of the hardening work.
 
 Example packs live under `examples/` (`example_universe`, `sky_islands`), each with the manifest and
 sources to build it.

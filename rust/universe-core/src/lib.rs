@@ -6,7 +6,7 @@
 //! signed by a trusted key, does this entry stay inside the sandbox, what order do these mods load
 //! in — is a pure function that is unit-tested on the build host.
 //!
-//! The JNI cdylib (`sweetloader-jni`) is a thin shell over these functions; it adds logging, a
+//! The JNI cdylib (`rustyloader-jni`) is a thin shell over these functions; it adds logging, a
 //! panic hook and the JNI signatures, and no policy of its own.
 
 pub mod archive;

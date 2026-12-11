@@ -14,7 +14,7 @@ use jni::sys::{jboolean, jstring};
 use jni::JNIEnv;
 
 /// The log tag every message from this library carries.
-pub const LOG_TAG: &str = "SweetLoader.Singularity";
+pub const LOG_TAG: &str = "RustyLoader.Singularity";
 
 /// The client version this build ships with, used only when the launcher has not supplied the
 /// running client's own version. See `universe-jni::CLIENT_VERSION`.

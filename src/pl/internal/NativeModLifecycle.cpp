@@ -21,7 +21,7 @@ constexpr int kLoadedModLookupFlags = RTLD_NOLOAD | RTLD_NOW;
 // RTLD_LOCAL, not RTLD_GLOBAL: a mod's exported symbols must not enter the global namespace, or a
 // second mod that exports a same-named symbol shadows the first and calls land in the wrong library.
 // The universe loader already uses RTLD_LOCAL for the same reason. A mod still resolves the
-// sweetloader's own symbols, which the JVM loaded into the global scope.
+// rustyloader's own symbols, which the JVM loaded into the global scope.
 constexpr int kModDlopenFlags = RTLD_NOW | RTLD_LOCAL;
 
 using PLModLifecycleLoadFunc = bool (*)(JavaVM *vm, const PLModInfo *modInfo);
@@ -61,10 +61,10 @@ bool runCppLifecycle(pl::mod::NativeMod &nativeMod,
     pl::mod::detail::ScopedCurrentMod current(&nativeMod);
     return lifecycle(registration.instance, context);
   } catch (const std::exception &ex) {
-    sweetLoaderLogger.error("Unhandled exception while {} mod {}: {}", phase,
+    rustyLoaderLogger.error("Unhandled exception while {} mod {}: {}", phase,
                           context.name(), ex.what());
   } catch (...) {
-    sweetLoaderLogger.error("Unhandled unknown exception while {} mod {}", phase,
+    rustyLoaderLogger.error("Unhandled unknown exception while {} mod {}", phase,
                           context.name());
   }
   return false;
@@ -75,7 +75,7 @@ bool hasCppRuntimeState(const LoadedModEntry &entry) {
     return true;
   }
 
-  sweetLoaderLogger.error("C++ lifecycle mod {} is missing registration state",
+  rustyLoaderLogger.error("C++ lifecycle mod {} is missing registration state",
                         entry.modId);
   return false;
 }
@@ -124,7 +124,7 @@ createLoadedModEntry(void *handle, JavaVM *vm, const RuntimeModInfo &modInfo,
                                "loading");
     }
     if (!loaded) {
-      sweetLoaderLogger.error("Failed to run C++ mod registration for {}",
+      rustyLoaderLogger.error("Failed to run C++ mod registration for {}",
                             modInfo.modId);
       return std::nullopt;
     }
@@ -144,7 +144,7 @@ createLoadedModEntry(void *handle, JavaVM *vm, const RuntimeModInfo &modInfo,
       loaded = load(vm, &modInfo.legacyInfo);
     }
     if (!loaded) {
-      sweetLoaderLogger.error("Failed to run PLMod_Load for {}", modInfo.modId);
+      rustyLoaderLogger.error("Failed to run PLMod_Load for {}", modInfo.modId);
       return std::nullopt;
     }
     return entry;
@@ -156,7 +156,7 @@ createLoadedModEntry(void *handle, JavaVM *vm, const RuntimeModInfo &modInfo,
     return entry;
   }
 
-  sweetLoaderLogger.warn("Mod library {} does not export a lifecycle entry",
+  rustyLoaderLogger.warn("Mod library {} does not export a lifecycle entry",
                        entry.libraryPath);
   return entry;
 }
@@ -175,7 +175,7 @@ bool enableLoadedModEntry(const LoadedModEntry &entry) {
                                 entry.cppRegistration->enable, "enabling");
     }
     if (!enabled) {
-      sweetLoaderLogger.error("Failed to enable C++ lifecycle mod {}",
+      rustyLoaderLogger.error("Failed to enable C++ lifecycle mod {}",
                             entry.modId);
       return false;
     }
@@ -189,7 +189,7 @@ bool enableLoadedModEntry(const LoadedModEntry &entry) {
   }
 
   if (!entry.enable) {
-    sweetLoaderLogger.warn("Lifecycle mod {} does not export {}", entry.modId,
+    rustyLoaderLogger.warn("Lifecycle mod {} does not export {}", entry.modId,
                          kLifecycleEnableSymbol);
     return false;
   }
@@ -200,7 +200,7 @@ bool enableLoadedModEntry(const LoadedModEntry &entry) {
     enabled = entry.enable();
   }
   if (!enabled) {
-    sweetLoaderLogger.error("Failed to enable lifecycle mod {}", entry.modId);
+    rustyLoaderLogger.error("Failed to enable lifecycle mod {}", entry.modId);
     return false;
   }
 
@@ -222,10 +222,10 @@ bool disableLoadedModEntry(const LoadedModEntry &entry) {
     pl::runtime::ScopedModMenuOwner owner(entry.modId);
     disabled = entry.disable();
     if (!disabled) {
-      sweetLoaderLogger.error("Failed to disable lifecycle mod {}", entry.modId);
+      rustyLoaderLogger.error("Failed to disable lifecycle mod {}", entry.modId);
     }
   } else if (entry.kind == LoadedModKind::Lifecycle) {
-    sweetLoaderLogger.warn("Lifecycle mod {} does not export {}", entry.modId,
+    rustyLoaderLogger.warn("Lifecycle mod {} does not export {}", entry.modId,
                          kLifecycleDisableSymbol);
   } else {
     return false;
@@ -249,17 +249,17 @@ bool unloadLoadedModEntry(const LoadedModEntry &entry) {
                                *entry.cppContext,
                                entry.cppRegistration->unload, "unloading");
     if (!unloaded) {
-      sweetLoaderLogger.error("Failed to unload C++ lifecycle mod {}",
+      rustyLoaderLogger.error("Failed to unload C++ lifecycle mod {}",
                             entry.modId);
     }
   } else if (entry.kind == LoadedModKind::Lifecycle && entry.unload) {
     pl::runtime::ScopedModMenuOwner owner(entry.modId);
     unloaded = entry.unload();
     if (!unloaded) {
-      sweetLoaderLogger.error("Failed to unload lifecycle mod {}", entry.modId);
+      rustyLoaderLogger.error("Failed to unload lifecycle mod {}", entry.modId);
     }
   } else if (entry.kind == LoadedModKind::Lifecycle) {
-    sweetLoaderLogger.warn("Lifecycle mod {} does not export {}", entry.modId,
+    rustyLoaderLogger.warn("Lifecycle mod {} does not export {}", entry.modId,
                          kLifecycleUnloadSymbol);
   } else {
     return false;

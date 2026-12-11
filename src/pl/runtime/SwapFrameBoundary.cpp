@@ -35,7 +35,7 @@ std::atomic<const char *> g_symbol{""};
 void *ResolveSwapSymbol(const char **outName) {
   void *handle = nullptr;
   // RTLD_NOLOAD only: libEGL is already mapped by the engine, and this library must never pull a
-  // new native library into the process (SweetLoader's AGENTS.md rule). The old RTLD_NOW fallback
+  // new native library into the process (RustyLoader's AGENTS.md rule). The old RTLD_NOW fallback
   // would dlopen it fresh if it were not loaded, which changes the module the game uses.
   for (const char *name : {"libEGL.so", "libEGL.so.1"}) {
     handle = dlopen(name, RTLD_NOW | RTLD_NOLOAD);
@@ -74,7 +74,7 @@ bool InstallSwapFrameBoundary() {
   if (target == nullptr) {
     // Vulkan-only RenderDragon builds have no libEGL present call. That is a normal outcome, not an
     // error: the caller keeps the inferred frame clock.
-    sweetLoaderLogger.info(
+    rustyLoaderLogger.info(
         "Swap frame boundary: no libEGL eglSwapBuffers to hook; keeping the inferred frame clock");
     return false;
   }
@@ -92,12 +92,12 @@ bool InstallSwapFrameBoundary() {
                        reinterpret_cast<pl::memory::FuncPtr *>(
                            &pl_runtime_passthrough_ctx_swapBuffers.original),
                        pl::memory::HookPriority::Normal, "eglSwapBuffers") != 0) {
-    sweetLoaderLogger.warn("Swap frame boundary: hook install failed for {}", name);
+    rustyLoaderLogger.warn("Swap frame boundary: hook install failed for {}", name);
     return false;
   }
   g_symbol.store(name, std::memory_order_relaxed);
   g_live.store(true, std::memory_order_relaxed);
-  sweetLoaderLogger.info("Swap frame boundary: hooked {}", name);
+  rustyLoaderLogger.info("Swap frame boundary: hooked {}", name);
   return true;
 }
 

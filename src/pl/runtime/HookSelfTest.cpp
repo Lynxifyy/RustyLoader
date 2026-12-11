@@ -124,11 +124,11 @@ HookSelfTestReport RunHookSelfTest(const std::vector<HookSite> &sites) {
   g_lastReport = report;
   g_hasRun = true;
   if (!report.backendOk) {
-    sweetLoaderLogger.warn(
+    rustyLoaderLogger.warn(
         "Hook self-test: the hook backend failed its control round-trip; hook installs are not "
         "reliable on this build");
   } else {
-    sweetLoaderLogger.info("Hook self-test: {}", report.summary());
+    rustyLoaderLogger.info("Hook self-test: {}", report.summary());
   }
   return report;
 }

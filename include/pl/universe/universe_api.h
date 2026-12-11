@@ -14,7 +14,7 @@
  * ```
  *
  * <p>The `host` table is the loader's whole surface. It is passed *by pointer* rather than linked,
- * because the loader resolves it from the mod's own package: a mod never links `libsweetloader.so`
+ * because the loader resolves it from the mod's own package: a mod never links `librustyloader.so`
  * and so cannot be broken by a symbol change, and the loader can hand a sandboxed mod a reduced
  * table that omits what the mod did not declare permission for.
  *
@@ -108,7 +108,7 @@ typedef struct universe_host {
   /** @brief The BerryAPI version string the loader is talking to, or null when BerryAPI is absent. */
   const char *(*berry_api_version)(void);
 
-  /** @brief Logs a line to the loader's log (the client's Logcat, tag `SweetLoader`). */
+  /** @brief Logs a line to the loader's log (the client's Logcat, tag `RustyLoader`). */
   void (*log)(int level, const char *message);
 } universe_host_t;
 

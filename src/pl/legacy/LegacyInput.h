@@ -4,7 +4,7 @@
  * @file LegacyInput.h
  * @brief The C input interface (`GetSweetLoaderInput`).
  *
- * <p><b>Still in use.</b> The sweetloader's own {@link GetInputInterface} builds a
+ * <p><b>Still in use.</b> The rustyloader's own {@link GetInputInterface} builds a
  * `SweetLoaderInput_Interface`, and the C accessor is exported for mods built against it. The
  * callbacks it carries are the same ones {@link pl::runtime} dispatches to; see
  * `pl/runtime/InputBridge.h` for the C++ side.

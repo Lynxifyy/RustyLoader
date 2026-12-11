@@ -1,4 +1,4 @@
-//! `libsweetloader_nethernet.so` — the JNI bridge for the NetherNet transport.
+//! `librustyloader_nethernet.so` — the JNI bridge for the NetherNet transport.
 //!
 //! Like the `.universe` and `.singularity` bridges, this crate is a shell: the protocol, the
 //! framing, the backoff policy and the session state machine all live in `nethernet-core`, where
@@ -31,7 +31,7 @@ use nethernet_core::session::TransportState;
 use transport::Handle;
 
 /// The log tag every message from this library carries.
-pub const LOG_TAG: &str = "SweetLoader";
+pub const LOG_TAG: &str = "RustyLoader";
 
 /// The live connection, if any. One at a time: the launcher joins one world.
 ///

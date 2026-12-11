@@ -70,7 +70,7 @@ bool InvokeSafely(Fn &&fn, const char *site) {
   } catch (...) {
     static OnceReport reported;
     if (reported.shouldReport()) {
-      sweetLoaderLogger.warn(
+      rustyLoaderLogger.warn(
           "an input callback threw at {}; treating it as not consumed and continuing (logged "
           "once per dispatch site)", site);
     }
@@ -185,7 +185,7 @@ bool RequestDocument(std::string mimeType,
   if (mimeType.empty()) {
     mimeType = "*/*";
   }
-  if (CallActivityStringMethod("openSweetLoaderDocumentPicker", mimeType)) {
+  if (CallActivityStringMethod("openRustyLoaderDocumentPicker", mimeType)) {
     return true;
   }
   std::lock_guard<std::mutex> lock(g_callbackMutex);

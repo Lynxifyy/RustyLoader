@@ -142,7 +142,7 @@ void ConfigureOptifineMode(std::string_view blob) {
   }
   gAppliedBlob = applied;
 
-  sweetLoaderLogger.info("Optifine mode: master={} applied={} item(s)", config.master,
+  rustyLoaderLogger.info("Optifine mode: master={} applied={} item(s)", config.master,
                        appliedCount);
 }
 

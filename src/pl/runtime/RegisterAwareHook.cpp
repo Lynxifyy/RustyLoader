@@ -8,7 +8,7 @@
 #include "pl/runtime/OptifineMode.h"
 
 #if !defined(__aarch64__)
-#error "RegisterAwareHook is only implemented for AArch64; the sweetloader builds arm64-v8a only."
+#error "RegisterAwareHook is only implemented for AArch64; the rustyloader builds arm64-v8a only."
 #endif
 
 using pl::runtime::PassthroughContext;

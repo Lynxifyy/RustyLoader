@@ -631,7 +631,7 @@ uint64_t universe_test_frames(void) { return g_frames; }
 
     /// Compiles `source` into a shared library under a name, or `None` without a host compiler.
     fn compile_source(name: &str, source_text: &str) -> Option<String> {
-        let dir = std::env::temp_dir().join(format!("sweetloader-fixture-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("rustyloader-fixture-{}", std::process::id()));
         std::fs::create_dir_all(&dir).ok()?;
         let source = dir.join(format!("{name}.c"));
         std::fs::write(&source, source_text).ok()?;

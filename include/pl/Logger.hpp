@@ -163,6 +163,6 @@ private:
 } // namespace pl::log
 
 /**
- * @brief Shared logger used by the sweetloader runtime itself.
+ * @brief Shared logger used by the rustyloader runtime itself.
  */
-inline auto &sweetLoaderLogger = pl::log::Logger::getOrCreate("SweetLoader");
+inline auto &rustyLoaderLogger = pl::log::Logger::getOrCreate("RustyLoader");

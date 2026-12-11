@@ -93,16 +93,16 @@ void HostLog(int level, const char *message) {
   if (message == nullptr) return;
   switch (level) {
     case UNIVERSE_LOG_ERROR:
-      sweetLoaderLogger.error("[universe] {}", message);
+      rustyLoaderLogger.error("[universe] {}", message);
       break;
     case UNIVERSE_LOG_WARN:
-      sweetLoaderLogger.warn("[universe] {}", message);
+      rustyLoaderLogger.warn("[universe] {}", message);
       break;
     case UNIVERSE_LOG_INFO:
-      sweetLoaderLogger.info("[universe] {}", message);
+      rustyLoaderLogger.info("[universe] {}", message);
       break;
     default:
-      sweetLoaderLogger.debug("[universe] {}", message);
+      rustyLoaderLogger.debug("[universe] {}", message);
       break;
   }
 }

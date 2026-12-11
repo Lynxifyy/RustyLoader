@@ -2,7 +2,7 @@
 
 /**
  * @file Export.hpp
- * @brief Symbol visibility helpers for the sweetloader SDK.
+ * @brief Symbol visibility helpers for the rustyloader SDK.
  */
 
 #if defined(__GNUC__) || defined(__clang__)

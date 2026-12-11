@@ -112,7 +112,7 @@ Java_org_chimeramc_client_preloader_PreloaderMenu_nativeSetCosmetics(JNIEnv *env
       }
     }
   } catch (const std::exception &e) {
-    sweetLoaderLogger.warn("Mod Menu: cosmetics JSON rejected: {}", e.what());
+    rustyLoaderLogger.warn("Mod Menu: cosmetics JSON rejected: {}", e.what());
     return JNI_FALSE;
   }
   pl::menu::SetCosmetics(std::move(cosmetics));
@@ -241,7 +241,7 @@ Java_org_chimeramc_client_preloader_PreloaderMenu_nativeSetCatalogue(JNIEnv *env
     emptyReason = parsed.value("empty_reason", std::string{});
   } catch (const std::exception &e) {
     // A malformed catalogue must not take the render thread down: log and show nothing.
-    sweetLoaderLogger.warn("Mod Menu: catalogue JSON rejected: {}", e.what());
+    rustyLoaderLogger.warn("Mod Menu: catalogue JSON rejected: {}", e.what());
     return JNI_FALSE;
   }
   pl::menu::SetCatalogue(std::move(modules), std::move(emptyReason));
