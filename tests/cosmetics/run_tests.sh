@@ -440,6 +440,11 @@ compile_run RenderDistanceGovernorTest \
   "$root/src/pl/runtime/optifine/OptifineGovernor.cpp" \
   "$here/RenderDistanceGovernorTest.cpp"
 
+# The adaptive render budget's pure rule: the same sequences as the Rust reference in
+# `preloader-core/src/budget.rs`, so the in-process mirror cannot drift from the tested policy.
+compile_run AdaptiveRenderBudgetTest \
+  "$here/AdaptiveRenderBudgetTest.cpp"
+
 compile_run SkinSeamObservationTest \
   "$here/SkinSeamObservationTest.cpp"
 

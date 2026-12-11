@@ -38,6 +38,16 @@
   from the launcher via `nativeConfigureSignatureRules(rulesPath, version)`. Keep new
   rules there rather than hardcoding a build list in C++.
 
+## Adaptive render budget
+- `rust/preloader-core/src/budget.rs` is the reference rule (pure, 35 host tests including a
+  deterministic 20k-sample property test). `include/pl/runtime/AdaptiveRenderBudget.hpp` is the
+  in-process mirror, pinned to the same sequences by `tests/cosmetics/AdaptiveRenderBudgetTest.cpp`.
+- The budget sheds the optional present-frame pass first (a real fullscreen pass), then the
+  resolution scale, then render distance, with a long restore window. A sample outside `(0, 250]`
+  ms is ignored so a loading screen is not treated as a rendering cost.
+- **Honest limit:** the game exports no options setter, so only the effects decision is applied.
+  The scale/distance are reported, not pushed into Bedrock. Do not claim otherwise.
+
 ## Local-player feed (`GameLocalPlayer`)
 - Hooks `ClientInstance` vtable slot 31 (resolved by RTTI name) to capture the live
   local player once per frame; publishes a seqlock-protected snapshot read by Java.

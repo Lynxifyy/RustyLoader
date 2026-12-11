@@ -33,6 +33,7 @@
 #include "pl/menu/MenuGate.hpp"
 #include "pl/menu/MenuHost.hpp"
 #include "pl/render/GlesProbe.hpp"
+#include "pl/runtime/OptifineMode.h"
 #include "pl/runtime/SwapFrameBoundary.h"
 
 namespace pl::render {
@@ -445,6 +446,11 @@ void OnPresentBoundary() {
   RefreshPlan();
   const PresentFramePlan plan = g_planSnapshot;
   if (!plan.frameGenerationEnabled && !plan.motionBlurEnabled) return;
+
+  // The adaptive budget sheds this optional fullscreen pass first when the frame is over budget:
+  // it is the one piece of work here that costs nothing to drop and nothing to restore. The game's
+  // own frame is untouched, and the module stays enabled so the next in-budget frame draws again.
+  if (!pl::runtime::AdaptiveEffectsAllowed()) return;
 
   const GlesFunctions g = ResolveGles();
   if (!g.usable() || g_program == 0 || g.DrawArrays == nullptr) return;

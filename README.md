@@ -17,6 +17,9 @@ a mod's hooks must run in the address space of `libminecraftpe.so`.
   backend, with a prologue verification so a stale pattern cannot corrupt code.
 - **Input bridging.** Receives touch, key, text and mouse events from the game and forwards them to
   registered callbacks (the launcher's `PreloaderInput`, and native mods).
+- **Adaptive render budget.** Measures the present interval and sheds the optional present-frame
+  pass, then resolution scale and render distance, under sustained frame pressure. See
+  `docs/adaptive-render-budget.md` for what is applied and what is only reported.
 - **Cosmetics rendering.** Draws the equipped cape, hat and pet on the local player through the
   game's own player renderer.
 - **Mod Menu / HUD bridge.** Supplies the in-game Mod Menu and HUD overlays their state.
@@ -181,6 +184,7 @@ the wrong function.
 - `docs/native-cosmetic-render-route.md` — why the engine-geometry route is not reachable.
 - `docs/resource-pack-reload.md` — why an in-place pack reload is not implemented.
 - `docs/rustyloader-item-status.md` — per-item status of the hardening work.
+- `docs/adaptive-render-budget.md` — the adaptive-quality rule and its honest limits.
 
 Example packs live under `examples/` (`example_universe`, `sky_islands`), each with the manifest and
 sources to build it.

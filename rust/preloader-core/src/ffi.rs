@@ -11,6 +11,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use serde_json::Value;
 
+use crate::budget::{step_budget, BudgetConfig, BudgetState};
 use crate::offsets::{EntitySeamOffsets, OffsetsPack, PackCoverage};
 use crate::rules::{evaluate_gate, merge_rule_for_version, HookFeature};
 
@@ -151,6 +152,138 @@ pub unsafe extern "C" fn preloader_offsets_coverage(
     }
 }
 
+/// One adaptive-budget reading, layout-compatible with the C++ mirror.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct BudgetReading {
+    pub resolution_scale: f32,
+    pub render_distance: i32,
+    pub effects_allowed: i32,
+    pub changed: i32,
+    pub change_count: u32,
+}
+
+/// Opaque handle owned by the caller. Create with [`preloader_budget_new`], free with
+/// [`preloader_budget_free`].
+pub struct BudgetHandle {
+    config: BudgetConfig,
+    state: BudgetState,
+}
+
+/// Creates an adaptive render budget. Returns null on invalid bounds.
+///
+/// `min_scale`/`max_scale` are resolution multipliers in `(0, 1]`; `min_distance`/`max_distance`
+/// are chunk counts. The returned handle must be freed with [`preloader_budget_free`].
+#[no_mangle]
+pub extern "C" fn preloader_budget_new(
+    target_fps: u32,
+    min_scale: f32,
+    max_scale: f32,
+    min_distance: i32,
+    max_distance: i32,
+) -> *mut BudgetHandle {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if !(min_scale.is_finite() && max_scale.is_finite()) {
+            return std::ptr::null_mut();
+        }
+        if !(0.1..=1.0).contains(&min_scale) || !(min_scale..=1.0).contains(&max_scale) {
+            return std::ptr::null_mut();
+        }
+        if min_distance < 1 || max_distance < min_distance {
+            return std::ptr::null_mut();
+        }
+        let config = BudgetConfig {
+            target_fps,
+            min_scale,
+            max_scale,
+            min_distance,
+            max_distance,
+            ..BudgetConfig::default()
+        };
+        Box::into_raw(Box::new(BudgetHandle {
+            config,
+            state: BudgetState::default(),
+        }))
+    }));
+    match result {
+        Ok(handle) => handle,
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+/// Frees a handle returned by [`preloader_budget_new`]. Null is ignored.
+///
+/// # Safety
+/// `handle` must be null or a pointer returned by [`preloader_budget_new`] that has not already
+/// been freed.
+#[no_mangle]
+pub unsafe extern "C" fn preloader_budget_free(handle: *mut BudgetHandle) {
+    if handle.is_null() {
+        return;
+    }
+    // SAFETY: the pointer came from Box::into_raw in this module and is freed exactly once.
+    unsafe {
+        drop(Box::from_raw(handle));
+    }
+}
+
+/// Feeds one frame time and writes the reading. Returns 0 on success, -1 on a null handle or out.
+///
+/// # Safety
+/// `handle` must be a live handle, and `out` must point at a writable [`BudgetReading`].
+#[no_mangle]
+pub unsafe extern "C" fn preloader_budget_sample(
+    handle: *mut BudgetHandle,
+    frame_ms: f32,
+    now_ms: i64,
+    out: *mut BudgetReading,
+) -> i32 {
+    if handle.is_null() || out.is_null() {
+        return -1;
+    }
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller promises a live handle for the duration of the call.
+        let handle = unsafe { &mut *handle };
+        let decision = step_budget(&handle.config, &mut handle.state, frame_ms, now_ms);
+        let reading = BudgetReading {
+            resolution_scale: decision.resolution_scale,
+            render_distance: decision.render_distance,
+            effects_allowed: i32::from(decision.effects_allowed),
+            changed: i32::from(decision.changed),
+            change_count: handle.state.change_count,
+        };
+        // SAFETY: `out` was checked non-null and points at a writable BudgetReading.
+        unsafe {
+            out.write(reading);
+        }
+        0
+    }));
+    match result {
+        Ok(code) => code,
+        Err(_) => -1,
+    }
+}
+
+/// Returns the handle to its initial full-quality state. Returns 0 on success, -1 on null.
+///
+/// # Safety
+/// `handle` must be a live handle returned by [`preloader_budget_new`].
+#[no_mangle]
+pub unsafe extern "C" fn preloader_budget_reset(handle: *mut BudgetHandle) -> i32 {
+    if handle.is_null() {
+        return -1;
+    }
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: as above.
+        let handle = unsafe { &mut *handle };
+        handle.state = BudgetState::default();
+    }));
+    match result {
+        Ok(()) => 0,
+        Err(_) => -1,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -226,6 +359,45 @@ mod tests {
                 partial: 0,
                 missing: 1
             }
+        );
+    }
+
+    #[test]
+    fn budget_handle_reports_and_frees() {
+        let handle = preloader_budget_new(60, 0.5, 1.0, 4, 12);
+        assert!(!handle.is_null());
+        let mut out = BudgetReading::default();
+        assert_eq!(
+            unsafe { preloader_budget_sample(handle, 16.0, 0, &mut out) },
+            0
+        );
+        assert_eq!(out.resolution_scale, 1.0);
+        assert_eq!(out.render_distance, 12);
+        assert_eq!(out.effects_allowed, 1);
+        // The default window is 30 samples, so one slow frame is not a dip; sustain it.
+        for i in 0..40 {
+            assert_eq!(
+                unsafe { preloader_budget_sample(handle, 40.0, 100 + i * 16, &mut out) },
+                0
+            );
+        }
+        assert_eq!(out.effects_allowed, 0);
+        assert_eq!(unsafe { preloader_budget_reset(handle) }, 0);
+        assert_eq!(
+            unsafe { preloader_budget_sample(handle, 16.0, 200, &mut out) },
+            0
+        );
+        assert_eq!(out.effects_allowed, 1);
+        unsafe { preloader_budget_free(handle) };
+    }
+
+    #[test]
+    fn budget_refuses_invalid_bounds() {
+        assert!(preloader_budget_new(60, 1.5, 1.0, 4, 12).is_null());
+        assert!(preloader_budget_new(60, 0.5, 1.0, 12, 4).is_null());
+        assert_eq!(
+            unsafe { preloader_budget_sample(std::ptr::null_mut(), 16.0, 0, std::ptr::null_mut()) },
+            -1
         );
     }
 }

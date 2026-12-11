@@ -170,6 +170,41 @@ void NotePresentFrame(long long nowUs);
  */
 int RenderDistanceChangeCount();
 
+/** @brief One adaptive-budget reading, for diagnostics and the HUD. */
+struct AdaptiveBudgetReading {
+  float resolutionScale{1.f};
+  int renderDistance{0};
+  bool effectsAllowed{true};
+  int changeCount{0};
+  float ewmaFrameMs{0.f};
+};
+
+/**
+ * @brief Configures the adaptive render budget's resolution lever.
+ *
+ * The budget shares the present-frame feed with the distance governor. It lowers the resolution
+ * scale before the governor lowers distance, and it is the rule that decides whether the optional
+ * present-frame pass may run. A build with no verified engine resolution setter reports the scale
+ * but cannot apply it; the effects decision is always applied.
+ *
+ * @param targetFps  frame rate the device should hold.
+ * @param minScale   lowest resolution multiplier, in `(0.1, 1]`.
+ * @param maxScale   highest multiplier, normally `1.0`.
+ * @param scaleStep  removed per accepted step.
+ */
+void ConfigureAdaptiveBudget(int targetFps, float minScale, float maxScale, float scaleStep);
+
+/** @brief The current adaptive-budget reading. */
+AdaptiveBudgetReading ReadAdaptiveBudget();
+
+/**
+ * @brief True when the optional present-frame pass may run this frame.
+ *
+ * Always true when the item is off or no sample has arrived, so a disabled item never changes the
+ * picture. The present hook consults this before its fullscreen composite.
+ */
+bool AdaptiveEffectsAllowed();
+
 /** @brief The tick count observed by the callback-trimming hook (0 when not installed). */
 std::uint64_t OptifineTickCount();
 

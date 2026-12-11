@@ -2,6 +2,7 @@
 #include <mutex>
 #include <string>
 
+#include "pl/runtime/AdaptiveRenderBudget.hpp"
 #include "pl/runtime/OptifineMode.h"
 #include "pl/runtime/optifine/OptifineGovernor.h"
 
@@ -41,6 +42,14 @@ std::atomic<int> gPublishedDistance{0};
 // costs one relaxed load per presented frame instead of a lock.
 std::atomic_bool gGovernorEnabled{false};
 
+AdaptiveBudgetConfig gBudgetConfig{};
+AdaptiveBudgetState gBudgetState{};
+// Published without gMutex so the present path and the HUD can read the last decision even while a
+// launcher call holds the lock. The scale is stored in thousandths because a relaxed float atomic
+// is not lock-free on every 32-bit target.
+std::atomic<int> gPublishedScalePermille{1000};
+std::atomic_bool gBudgetEffectsAllowed{true};
+
 struct Registrar {
   Registrar() {
     RegisterOptifineItem(OptifineItem::DynamicRenderDistance, true, &ApplyRenderDistance);
@@ -56,13 +65,31 @@ struct Registrar {
     }
     // The detail carries the current distance and how many times the governor has
     // moved it, so the Settings row reports each change rather than only the latest value.
-    MarkOptifineActive(state, "render distance governor: " +
-                                  std::to_string(gLastDistance) + " chunks at " +
-                                  std::to_string(gLastFps) + " fps, " +
+    const int scalePermille = gPublishedScalePermille.load(std::memory_order_relaxed);
+    MarkOptifineActive(state, "adaptive budget: " + std::to_string(gLastDistance) +
+                                  " chunks, " + std::to_string(scalePermille / 10) +
+                                  "% resolution at " + std::to_string(gLastFps) + " fps, " +
                                   std::to_string(gState.changeCount) + " changes");
   }
 };
 Registrar gRegistrar;
+
+} // namespace
+
+namespace {
+
+/** @brief Feeds one sample to both rules while {@link gMutex} is held. */
+int SampleOptifineFrameLocked(int fps, float frameMs, long long nowMs) {
+  gHasReading = true;
+  gLastFps = fps;
+  gLastDistance = StepRenderDistance(gConfig, gState, fps, nowMs);
+  const AdaptiveBudgetDecision budget = StepAdaptiveBudget(gBudgetConfig, gBudgetState, frameMs, nowMs);
+  gPublishedDistance.store(gLastDistance, std::memory_order_relaxed);
+  gPublishedScalePermille.store(static_cast<int>(budget.resolutionScale * 1000.f + 0.5f),
+                                std::memory_order_relaxed);
+  gBudgetEffectsAllowed.store(budget.effectsAllowed, std::memory_order_relaxed);
+  return gLastDistance;
+}
 
 } // namespace
 
@@ -76,11 +103,8 @@ int SampleOptifineRenderDistance(int fps, long long nowMs) {
   if (!lock.owns_lock()) {
     return gPublishedDistance.load(std::memory_order_relaxed);
   }
-  gHasReading = true;
-  gLastFps = fps;
-  gLastDistance = StepRenderDistance(gConfig, gState, fps, nowMs);
-  gPublishedDistance.store(gLastDistance, std::memory_order_relaxed);
-  return gLastDistance;
+  const float frameMs = fps > 0 ? 1000.f / static_cast<float>(fps) : 0.f;
+  return SampleOptifineFrameLocked(fps, frameMs, nowMs);
 }
 
 /**
@@ -104,7 +128,11 @@ void NotePresentFrame(long long nowUs) {
   // distance down for a stall that was not a rendering cost.
   if (deltaUs < 4000 || deltaUs > 250000) return;
   const int fps = static_cast<int>((1000000LL + deltaUs / 2) / deltaUs);
-  SampleOptifineRenderDistance(fps, nowUs / 1000);
+  const float frameMs = static_cast<float>(deltaUs) / 1000.f;
+  // A busy lock means a launcher call is reconfiguring; skip this sample rather than stall a frame.
+  std::unique_lock<std::mutex> lock(gMutex, std::try_to_lock);
+  if (!lock.owns_lock()) return;
+  SampleOptifineFrameLocked(fps, frameMs, nowUs / 1000);
 }
 
 /** @brief Configures the governor bounds and step rule from the launcher's sub-option values. */
@@ -117,7 +145,43 @@ void ConfigureOptifineRenderDistance(int minDistance, int maxDistance, int fpsTh
   gConfig.stepSize = stepSize;
   gConfig.minDwellMs = minDwellMs;
   gState = RenderDistanceState{};
+  gBudgetConfig.minDistance = minDistance;
+  gBudgetConfig.maxDistance = maxDistance;
+  gBudgetConfig.targetFps = fpsThreshold > 1 ? fpsThreshold : 60;
+  gBudgetConfig.dropSustainMs = 1500;
+  gBudgetConfig.restoreSustainMs = 12000;
+  gBudgetConfig.minDwellMs = minDwellMs;
+  gBudgetState = AdaptiveBudgetState{};
   gPublishedDistance.store(0, std::memory_order_relaxed);
+  gPublishedScalePermille.store(1000, std::memory_order_relaxed);
+  gBudgetEffectsAllowed.store(true, std::memory_order_relaxed);
+}
+
+void ConfigureAdaptiveBudget(int targetFps, float minScale, float maxScale, float scaleStep) {
+  std::lock_guard<std::mutex> lock(gMutex);
+  gBudgetConfig.targetFps = targetFps > 1 ? targetFps : 60;
+  gBudgetConfig.minScale = minScale > 0.1f ? minScale : 0.1f;
+  gBudgetConfig.maxScale = maxScale > gBudgetConfig.minScale ? maxScale : gBudgetConfig.minScale;
+  gBudgetConfig.scaleStep = scaleStep > 0.f ? scaleStep : 0.05f;
+  gBudgetState = AdaptiveBudgetState{};
+  gPublishedScalePermille.store(1000, std::memory_order_relaxed);
+  gBudgetEffectsAllowed.store(true, std::memory_order_relaxed);
+}
+
+AdaptiveBudgetReading ReadAdaptiveBudget() {
+  std::lock_guard<std::mutex> lock(gMutex);
+  AdaptiveBudgetReading reading;
+  reading.resolutionScale = gBudgetState.initialized ? gBudgetState.resolutionScale : 1.f;
+  reading.renderDistance = gBudgetState.initialized ? gBudgetState.renderDistance : 0;
+  reading.effectsAllowed = gBudgetEffectsAllowed.load(std::memory_order_relaxed);
+  reading.changeCount = gBudgetState.changeCount;
+  reading.ewmaFrameMs = gBudgetState.ewmaFrameMs;
+  return reading;
+}
+
+bool AdaptiveEffectsAllowed() {
+  if (!gGovernorEnabled.load(std::memory_order_relaxed)) return true;
+  return gBudgetEffectsAllowed.load(std::memory_order_relaxed);
 }
 
 /** @brief The number of accepted render-distance changes so far. */

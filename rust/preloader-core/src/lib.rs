@@ -14,11 +14,13 @@
 //! offset-extractor pack; [`version`] ports `VersionCompare.hpp`. The C++ copies stay until the
 //! bridge is exercised on a device, so this crate is additive, not a big-bang replacement.
 
+pub mod budget;
 pub mod ffi;
 pub mod offsets;
 pub mod rules;
 pub mod version;
 
+pub use budget::{step_budget, BudgetConfig, BudgetDecision, BudgetState};
 pub use offsets::{EntitySeamOffsets, EntitySeamResolution, OffsetItem, OffsetsPack, PackCoverage};
 pub use rules::{evaluate_gate, merge_rule_for_version, FeatureGate, HookFeature};
 pub use version::compare_versions;

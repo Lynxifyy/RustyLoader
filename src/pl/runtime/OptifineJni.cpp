@@ -1,6 +1,7 @@
 #include <jni.h>
 
 #include <cstdint>
+#include <cstdio>
 #include <string>
 
 #include "pl/runtime/OptifineMode.h"
@@ -111,6 +112,33 @@ Java_org_chimeramc_client_preloader_PreloaderInput_nativeRenderDistanceChangeCou
   (void)env;
   (void)clazz;
   return static_cast<jint>(pl::runtime::RenderDistanceChangeCount());
+}
+
+JNIEXPORT void JNICALL
+Java_org_chimeramc_client_preloader_PreloaderInput_nativeConfigureAdaptiveBudget(
+    JNIEnv *env, jclass clazz, jint targetFps, jfloat minScale, jfloat maxScale,
+    jfloat scaleStep) {
+  (void)env;
+  (void)clazz;
+  pl::runtime::ConfigureAdaptiveBudget(static_cast<int>(targetFps),
+                                       static_cast<float>(minScale),
+                                       static_cast<float>(maxScale),
+                                       static_cast<float>(scaleStep));
+}
+
+JNIEXPORT jstring JNICALL
+Java_org_chimeramc_client_preloader_PreloaderInput_nativeReadAdaptiveBudget(
+    JNIEnv *env, jclass clazz) {
+  (void)clazz;
+  const pl::runtime::AdaptiveBudgetReading reading = pl::runtime::ReadAdaptiveBudget();
+  char text[256];
+  std::snprintf(text, sizeof(text),
+                "{\"resolutionScale\":%.3f,\"renderDistance\":%d,"
+                "\"effectsAllowed\":%s,\"changeCount\":%d,\"ewmaFrameMs\":%.2f}",
+                static_cast<double>(reading.resolutionScale), reading.renderDistance,
+                reading.effectsAllowed ? "true" : "false", reading.changeCount,
+                static_cast<double>(reading.ewmaFrameMs));
+  return pl::jni::NewString(env, text);
 }
 
 JNIEXPORT jlong JNICALL
