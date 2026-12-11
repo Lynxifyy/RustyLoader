@@ -141,6 +141,22 @@ Java_org_chimeramc_client_preloader_PreloaderInput_nativeReadAdaptiveBudget(
   return pl::jni::NewString(env, text);
 }
 
+JNIEXPORT void JNICALL
+Java_org_chimeramc_client_preloader_PreloaderInput_nativeSetJoinGrace(JNIEnv *env, jclass clazz,
+                                                                      jboolean active) {
+  (void)env;
+  (void)clazz;
+  pl::runtime::SetJoinGrace(active == JNI_TRUE);
+}
+
+JNIEXPORT jboolean JNICALL
+Java_org_chimeramc_client_preloader_PreloaderInput_nativeIsJoinGraceActive(JNIEnv *env,
+                                                                           jclass clazz) {
+  (void)env;
+  (void)clazz;
+  return pl::runtime::JoinGraceActive() ? JNI_TRUE : JNI_FALSE;
+}
+
 JNIEXPORT jlong JNICALL
 Java_org_chimeramc_client_preloader_PreloaderInput_nativeOptifineTickCount(JNIEnv *env,
                                                                            jclass clazz) {

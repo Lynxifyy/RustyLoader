@@ -205,6 +205,19 @@ AdaptiveBudgetReading ReadAdaptiveBudget();
  */
 bool AdaptiveEffectsAllowed();
 
+/**
+ * @brief Suppresses RustyLoader's optional present-frame work while a server join is in flight.
+ *
+ * A server that ships a large resource pack makes the join the heaviest moment of the session: the
+ * game is downloading and applying the pack while its own loading UI is already drawing. The guard
+ * does not touch the game's frame; it only removes this runtime's optional fullscreen composite so
+ * the join has the whole GPU. It is a timed, caller-owned window and is cleared by the caller.
+ */
+void SetJoinGrace(bool active);
+
+/** @brief Whether the join grace window is active. */
+bool JoinGraceActive();
+
 /** @brief The tick count observed by the callback-trimming hook (0 when not installed). */
 std::uint64_t OptifineTickCount();
 

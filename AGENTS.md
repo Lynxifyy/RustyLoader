@@ -48,6 +48,11 @@
 - **Honest limit:** the game exports no options setter, so only the effects decision is applied.
   The scale/distance are reported, not pushed into Bedrock. Do not claim otherwise.
 
+- **Join grace is the same seam's second lever.** `nativeSetJoinGrace(true)` makes
+  `AdaptiveEffectsAllowed()` return false and `JoinGraceActive()` true, so the optional present-frame
+  composite stands down while a server pack is downloaded and applied. The launcher owns the timed
+  window and re-applies it after the native library loads; the game's own frame is untouched.
+
 ## Local-player feed (`GameLocalPlayer`)
 - Hooks `ClientInstance` vtable slot 31 (resolved by RTTI name) to capture the live
   local player once per frame; publishes a seqlock-protected snapshot read by Java.

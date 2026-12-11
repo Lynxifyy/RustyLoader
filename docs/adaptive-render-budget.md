@@ -45,3 +45,15 @@ The launcher configures the target frame rate and the resolution floor through
 `nativeConfigureAdaptiveBudget(targetFps, minScale, maxScale, scaleStep)` and reads the current
 reading through `nativeReadAdaptiveBudget()`, which returns a small JSON object. Both are
 fail-closed: a missing library leaves the item off and the present pass unchanged.
+
+## Join grace
+
+A server that ships a large resource pack makes the join the heaviest moment of the session: the
+game downloads and applies the pack while its own loading UI is already drawing. RustyLoader cannot
+make Bedrock's pack work cheaper, but it can stop adding work of its own.
+
+`nativeSetJoinGrace(true)` puts the optional present-frame pass on hold and reports
+`JoinGraceActive()`. The launcher starts the window when it queues a server connect, re-applies it
+once the native library is loaded, and ends it when the renderer has been drawing steadily for a
+few samples or after a timeout. The game's own frame is never touched; only RustyLoader's optional
+composite stands down. A build without the native library keeps working.

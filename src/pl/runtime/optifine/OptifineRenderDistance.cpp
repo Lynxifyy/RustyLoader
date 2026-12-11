@@ -41,6 +41,7 @@ std::atomic<int> gPublishedDistance{0};
 // Set by the item handler: the governor only samples while the item is on, so a disabled item
 // costs one relaxed load per presented frame instead of a lock.
 std::atomic_bool gGovernorEnabled{false};
+std::atomic_bool gJoinGrace{false};
 
 AdaptiveBudgetConfig gBudgetConfig{};
 AdaptiveBudgetState gBudgetState{};
@@ -179,7 +180,12 @@ AdaptiveBudgetReading ReadAdaptiveBudget() {
   return reading;
 }
 
+void SetJoinGrace(bool active) { gJoinGrace.store(active, std::memory_order_relaxed); }
+
+bool JoinGraceActive() { return gJoinGrace.load(std::memory_order_relaxed); }
+
 bool AdaptiveEffectsAllowed() {
+  if (gJoinGrace.load(std::memory_order_relaxed)) return false;
   if (!gGovernorEnabled.load(std::memory_order_relaxed)) return true;
   return gBudgetEffectsAllowed.load(std::memory_order_relaxed);
 }

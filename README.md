@@ -19,7 +19,9 @@ a mod's hooks must run in the address space of `libminecraftpe.so`.
   registered callbacks (the launcher's `PreloaderInput`, and native mods).
 - **Adaptive render budget.** Measures the present interval and sheds the optional present-frame
   pass, then resolution scale and render distance, under sustained frame pressure. See
-  `docs/adaptive-render-budget.md` for what is applied and what is only reported.
+  `docs/adaptive-render-budget.md` for what is applied and what is only reported. The same seam
+  carries a **join grace** window: the launcher holds its optional work back while a server pack is
+  downloaded and applied, so the join has the whole GPU.
 - **Cosmetics rendering.** Draws the equipped cape, hat and pet on the local player through the
   game's own player renderer.
 - **Mod Menu / HUD bridge.** Supplies the in-game Mod Menu and HUD overlays their state.
