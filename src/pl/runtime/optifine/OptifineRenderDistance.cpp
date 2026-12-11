@@ -41,6 +41,10 @@ std::atomic<int> gPublishedDistance{0};
 // Set by the item handler: the governor only samples while the item is on, so a disabled item
 // costs one relaxed load per presented frame instead of a lock.
 std::atomic_bool gGovernorEnabled{false};
+// The budget is independent of the distance governor: a player can leave dynamic distance off and
+// still want the resolution lever. ConfigureAdaptiveBudget arms it; the governor's own item only
+// arms gGovernorEnabled.
+std::atomic_bool gBudgetEnabled{false};
 std::atomic_bool gJoinGrace{false};
 
 AdaptiveBudgetConfig gBudgetConfig{};
@@ -83,7 +87,9 @@ namespace {
 int SampleOptifineFrameLocked(int fps, float frameMs, long long nowMs) {
   gHasReading = true;
   gLastFps = fps;
-  gLastDistance = StepRenderDistance(gConfig, gState, fps, nowMs);
+  if (gGovernorEnabled.load(std::memory_order_relaxed)) {
+    gLastDistance = StepRenderDistance(gConfig, gState, fps, nowMs);
+  }
   const AdaptiveBudgetDecision budget = StepAdaptiveBudget(gBudgetConfig, gBudgetState, frameMs, nowMs);
   gPublishedDistance.store(gLastDistance, std::memory_order_relaxed);
   gPublishedScalePermille.store(static_cast<int>(budget.resolutionScale * 1000.f + 0.5f),
@@ -119,7 +125,10 @@ int SampleOptifineRenderDistance(int fps, long long nowMs) {
  * @param nowUs The present timestamp the swap veneer already stamped, in microseconds.
  */
 void NotePresentFrame(long long nowUs) {
-  if (!gGovernorEnabled.load(std::memory_order_relaxed)) return;
+  if (!gGovernorEnabled.load(std::memory_order_relaxed)
+      && !gBudgetEnabled.load(std::memory_order_relaxed)) {
+    return;
+  }
   static std::atomic<long long> lastUs{0};
   const long long previous = lastUs.exchange(nowUs, std::memory_order_relaxed);
   if (previous <= 0 || nowUs <= previous) return;
@@ -160,6 +169,7 @@ void ConfigureOptifineRenderDistance(int minDistance, int maxDistance, int fpsTh
 
 void ConfigureAdaptiveBudget(int targetFps, float minScale, float maxScale, float scaleStep) {
   std::lock_guard<std::mutex> lock(gMutex);
+  gBudgetEnabled.store(true, std::memory_order_relaxed);
   gBudgetConfig.targetFps = targetFps > 1 ? targetFps : 60;
   gBudgetConfig.minScale = minScale > 0.1f ? minScale : 0.1f;
   gBudgetConfig.maxScale = maxScale > gBudgetConfig.minScale ? maxScale : gBudgetConfig.minScale;
@@ -186,7 +196,10 @@ bool JoinGraceActive() { return gJoinGrace.load(std::memory_order_relaxed); }
 
 bool AdaptiveEffectsAllowed() {
   if (gJoinGrace.load(std::memory_order_relaxed)) return false;
-  if (!gGovernorEnabled.load(std::memory_order_relaxed)) return true;
+  if (!gGovernorEnabled.load(std::memory_order_relaxed)
+      && !gBudgetEnabled.load(std::memory_order_relaxed)) {
+    return true;
+  }
   return gBudgetEffectsAllowed.load(std::memory_order_relaxed);
 }
 
