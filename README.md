@@ -73,10 +73,15 @@ The two mod formats are backed by Rust crates under `rust/`, cross-compiled for 
 | `singularity-core` | `.singularity` world generation: noise, biomes, structures, mesher, fluids, physics |
 | `universe-jni`     | the `.universe` cdylib: JNI entry points + a C ABI the C++ bridge calls   |
 | `singularity-jni`  | the `.singularity` cdylib                                                 |
+| `packguard-core`   | resource-pack budgets: archive safety, texture estimate, keep/reduce/block |
+| `packguard-jni`    | `libcaramel_packguard.so`, the JNI shell around the PackGuard policy      |
 | `caramel-cli`      | packs a directory into a package, signs it, verifies it, keygens, inspects |
 
 The C++ runtime reaches the loader through `pl/engine/UniverseBridge.cpp`, which resolves the
 already-loaded cdylib's C ABI with `RTLD_NOLOAD` — it never loads a second copy.
+
+PackGuard is the same split: `packguard-core` decides whether a resource pack fits the device, and
+`packguard-jni` is the panic-safe boundary. See `docs/packguard.md`.
 
 Cross-compile (needs the NDK and an `aarch64-linux-android` Rust target):
 

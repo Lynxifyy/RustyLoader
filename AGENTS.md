@@ -204,6 +204,26 @@
   `singularity-core` parses them through the real code so a stale field fails the build.
 - See `docs/universe-format.md` and `docs/singularity-format.md`.
 
+## PackGuard (Rust) — resource-pack budget governor
+
+- `rust/packguard-core` is the pure policy: it inspects a pack **before the engine decodes it**
+  (central directory, entry counts, compressed/expanded bytes, zip-slip paths, PNG headers and a
+  mipmapped texture estimate) and returns `keep` / `reduce` / `block`. Limits derive from the
+  device's RAM and Java heap, never from a version list.
+- `rust/packguard-jni` is `libcaramel_packguard.so`: two JNI entry points
+  (`PackGuardNative.nativeInspectPath`, `nativeVersion`). Every panic is caught at the boundary and
+  returned as `{"error": ...}`; the launcher then uses its Java inspector and keeps the pack rather
+  than blocking a launch on the inspector itself.
+- The launcher calls `PackGuardRuntime.prepareForLaunch` after bundled packs are written and before
+  the game starts, and starts a two-second join watcher during a server join. A server pack is
+  active in `world_resource_packs.json`, not the global list, so the enforcer inspects the union of
+  both; inspecting only global would miss the heavy pack the feature exists for.
+- A blocked pack is removed from the active lists and **its files are kept**; the built-in loading
+  UI is never blocked and is written first in every world list, because a world/server pack
+  overrides the global list on Bedrock.
+- `cargo test -p packguard-core` and the Java `PackGuardPolicyTest` / `PackGuardEnforcerTest` cover
+  the rules, the world-list repair and the server-only pack path.
+
 ## Preloader core (Rust) — the pure decision layer
 
 - `rust/preloader-core` holds the parts of the preloader that are pure functions: the Minecraft
