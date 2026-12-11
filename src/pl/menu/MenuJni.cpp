@@ -44,6 +44,8 @@ pl::menu::MenuModuleRow ParseModule(const json &obj) {
   row.favorite = obj.value("favorite", false);
   row.hasConfig = obj.value("has_config", false);
   row.unavailableReason = obj.value("unavailable", std::string{});
+  row.riskWarning = obj.value("risk_warning", std::string{});
+  row.riskAccepted = obj.value("risk_accepted", false);
   if (obj.contains("configs") && obj["configs"].is_array()) {
     for (const json &cfg : obj["configs"]) {
       pl::menu::MenuConfigRow config;
@@ -70,6 +72,97 @@ extern "C" {
 JNIEXPORT void JNICALL
 Java_org_chimeramc_client_preloader_PreloaderMenu_nativeInstallMenu(JNIEnv *, jclass) {
   pl::menu::InstallMenu();
+}
+
+JNIEXPORT jboolean JNICALL
+Java_org_chimeramc_client_preloader_PreloaderMenu_nativeSetLastWorld(
+    JNIEnv *env, jclass, jboolean present, jstring name, jstring line1, jstring line2, jint width,
+    jint height, jbyteArray rgba) {
+  std::vector<unsigned char> pixels;
+  if (rgba != nullptr) {
+    const jint length = env->GetArrayLength(rgba);
+    // The size is checked by SetLastWorld against width x height; this only bounds the copy so a
+    // bad length cannot make a huge allocation.
+    if (length > 0 && length <= 512 * 512 * 4) {
+      pixels.resize(static_cast<std::size_t>(length));
+      env->GetByteArrayRegion(rgba, 0, length, reinterpret_cast<jbyte *>(pixels.data()));
+    }
+  }
+  const bool ok = pl::menu::SetLastWorld(present == JNI_TRUE, JStringToUtf8(env, name),
+                                         JStringToUtf8(env, line1), JStringToUtf8(env, line2),
+                                         static_cast<int>(width), static_cast<int>(height), pixels);
+  return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_org_chimeramc_client_preloader_PreloaderMenu_nativeSetCosmetics(JNIEnv *env, jclass,
+                                                                     jstring jsonText) {
+  const std::string text = JStringToUtf8(env, jsonText);
+  std::vector<pl::menu::MenuCosmeticRow> cosmetics;
+  try {
+    const json parsed = json::parse(text.empty() ? "{}" : text);
+    if (parsed.contains("cosmetics") && parsed["cosmetics"].is_array()) {
+      for (const json &entry : parsed["cosmetics"]) {
+        pl::menu::MenuCosmeticRow row;
+        row.stableKey = entry.value("key", std::string{});
+        row.name = entry.value("name", std::string{});
+        row.category = entry.value("category", std::string{});
+        row.equipped = entry.value("equipped", false);
+        cosmetics.push_back(std::move(row));
+      }
+    }
+  } catch (const std::exception &e) {
+    sweetLoaderLogger.warn("Mod Menu: cosmetics JSON rejected: {}", e.what());
+    return JNI_FALSE;
+  }
+  pl::menu::SetCosmetics(std::move(cosmetics));
+  return JNI_TRUE;
+}
+
+JNIEXPORT void JNICALL
+Java_org_chimeramc_client_preloader_PreloaderMenu_nativeSetControllerState(
+    JNIEnv *env, jclass, jboolean connected, jstring profileName, jobjectArray profiles,
+    jint activeIndex) {
+  std::vector<std::string> names;
+  if (profiles != nullptr) {
+    const jsize count = env->GetArrayLength(profiles);
+    names.reserve(static_cast<std::size_t>(count));
+    for (jsize i = 0; i < count; ++i) {
+      auto element = static_cast<jstring>(env->GetObjectArrayElement(profiles, i));
+      names.push_back(JStringToUtf8(env, element));
+      if (element != nullptr) env->DeleteLocalRef(element);
+    }
+  }
+  pl::menu::SetControllerState(connected == JNI_TRUE, JStringToUtf8(env, profileName),
+                               std::move(names), static_cast<int>(activeIndex));
+}
+
+JNIEXPORT void JNICALL
+Java_org_chimeramc_client_preloader_PreloaderMenu_nativeSetProfiles(JNIEnv *env, jclass,
+                                                                    jobjectArray names,
+                                                                    jint activeIndex) {
+  std::vector<std::string> out;
+  if (names != nullptr) {
+    const jsize count = env->GetArrayLength(names);
+    out.reserve(static_cast<std::size_t>(count));
+    for (jsize i = 0; i < count; ++i) {
+      auto element = static_cast<jstring>(env->GetObjectArrayElement(names, i));
+      out.push_back(JStringToUtf8(env, element));
+      if (element != nullptr) env->DeleteLocalRef(element);
+    }
+  }
+  pl::menu::SetProfiles(std::move(out), static_cast<int>(activeIndex));
+}
+
+JNIEXPORT jboolean JNICALL
+Java_org_chimeramc_client_preloader_PreloaderMenu_nativeSetAppearance(JNIEnv *env, jclass,
+                                                                      jstring encoded) {
+  if (encoded == nullptr) return JNI_FALSE;
+  const char *chars = env->GetStringUTFChars(encoded, nullptr);
+  if (chars == nullptr) return JNI_FALSE;
+  const bool ok = pl::menu::SetAppearance(chars);
+  env->ReleaseStringUTFChars(encoded, chars);
+  return ok ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jstring JNICALL
@@ -162,9 +255,16 @@ Java_org_chimeramc_client_preloader_PreloaderMenu_nativeDrainEvents(JNIEnv *env,
     const char *kind = "close";
     switch (event.kind) {
     case pl::menu::MenuEventKind::ToggleModule: kind = "toggle_module"; break;
+    case pl::menu::MenuEventKind::AcceptRisk: kind = "accept_risk"; break;
     case pl::menu::MenuEventKind::SetConfig: kind = "set_config"; break;
     case pl::menu::MenuEventKind::ToggleFavorite: kind = "toggle_favorite"; break;
     case pl::menu::MenuEventKind::Close: kind = "close"; break;
+    case pl::menu::MenuEventKind::Appearance: kind = "appearance"; break;
+    case pl::menu::MenuEventKind::EditHud: kind = "edit_hud"; break;
+    case pl::menu::MenuEventKind::ToggleCosmetic: kind = "toggle_cosmetic"; break;
+    case pl::menu::MenuEventKind::SetControllerProfile: kind = "controller_profile"; break;
+    case pl::menu::MenuEventKind::SetProfile: kind = "set_profile"; break;
+    case pl::menu::MenuEventKind::SaveProfile: kind = "save_profile"; break;
     }
     array.push_back({{"kind", kind}, {"key", event.stableKey}, {"value", event.value}});
   }

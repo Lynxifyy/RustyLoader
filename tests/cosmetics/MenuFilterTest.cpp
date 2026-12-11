@@ -107,6 +107,29 @@ int main() {
   // A needle longer than the haystack must not read past it.
   assert(!MatchesSearch(modules[0], "FPS Boost and then some"));
 
+  // "Ready only": a module that cannot run on this build is hidden, and everything else stays.
+  {
+    std::vector<MenuModuleRow> mixed = modules;
+    mixed[1].unavailableReason = "server-decided";
+    mixed[3].unavailableReason = "no game data";
+    MenuFilter ready;
+    ready.availableOnly = true;
+    const std::vector<int> shown = VisibleModuleIndices(mixed, ready);
+    assert(shown.size() == 2);
+    assert(shown[0] == 0 && shown[1] == 2);
+
+    // Off by default in the filter itself: the rule never hides anything unless asked.
+    const std::vector<int> everything = VisibleModuleIndices(mixed, MenuFilter{});
+    assert(everything.size() == 4);
+
+    // It composes with the other filters instead of replacing them.
+    MenuFilter readyVisual;
+    readyVisual.availableOnly = true;
+    readyVisual.group = "Visual";
+    const std::vector<int> readyInVisual = VisibleModuleIndices(mixed, readyVisual);
+    assert(readyInVisual.size() == 1 && readyInVisual[0] == 2);
+  }
+
   std::printf("MenuFilterTest: all assertions passed\n");
   return 0;
 }

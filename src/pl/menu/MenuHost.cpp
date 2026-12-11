@@ -12,10 +12,13 @@
 #include <string>
 #include <vector>
 
+#include <GLES3/gl3.h>
+
 #include "imgui.h"
 #include "imgui_impl_opengl3.h"
 
 #include "pl/Logger.hpp"
+#include "pl/menu/MenuMerge.hpp"
 #include "pl/menu/MenuTheme.hpp"
 #include "pl/runtime/SwapFrameBoundary.h"
 
@@ -30,8 +33,32 @@ std::atomic_bool g_backPressed{false};
 /// Guards the launcher-thread setters against the render-thread frame loop.
 std::mutex g_mutex;
 std::vector<MenuModuleRow> g_catalogue;
+std::vector<MenuCosmeticRow> g_cosmetics;
 std::string g_emptyReason;
+bool g_controllerConnected = false;
+std::string g_controllerName;
+std::vector<std::string> g_controllerProfiles;
+int g_controllerProfileIndex = 0;
+std::vector<std::string> g_profiles;
+int g_profileIndex = 0;
 std::vector<TouchInput> g_pendingTouches;
+
+/// The "last world" card, as the launcher sent it. Guarded by g_mutex. The texture is built on the
+/// render thread, so this holds the pixels until the next frame.
+struct PendingWorld {
+  bool present = false;
+  std::string name;
+  std::string line1;
+  std::string line2;
+  int width = 0;
+  int height = 0;
+  std::vector<unsigned char> rgba;
+  std::uint64_t generation = 0;
+};
+PendingWorld g_pendingWorld;
+std::uint64_t g_uploadedWorldGeneration = 0;
+GLuint g_worldTexture = 0;
+constexpr int kMaxWorldImage = 512;
 struct PadButton {
   int button;
   bool down;
@@ -58,6 +85,9 @@ constexpr int kMaxInitFailures = 5;
 
 /// Tracks the touch pointer ImGui is following, so a move without a fresh down still maps.
 bool g_touchActive = false;
+// Pixels of a vertical finger drag not yet turned into a wheel step. ImGui has no drag-to-scroll,
+// so a swipe is translated into wheel events; the list then scrolls under the finger.
+float g_touchScroll = 0.0f;
 ImVec2 g_lastTouchPos{0, 0};
 
 void PushEvent(MenuEvent event) {
@@ -72,6 +102,9 @@ MenuActions BuildActions() {
   actions.onToggleModule = [](const std::string &key, bool enabled) {
     PushEvent(MenuEvent{MenuEventKind::ToggleModule, key, enabled ? "true" : "false"});
   };
+  actions.onAcceptRisk = [](const std::string &key) {
+    PushEvent(MenuEvent{MenuEventKind::AcceptRisk, key, "true"});
+  };
   actions.onSetConfig = [](const std::string &key, const std::string &configKey,
                            const std::string &value) {
     PushEvent(MenuEvent{MenuEventKind::SetConfig, key, configKey + "=" + value});
@@ -79,7 +112,33 @@ MenuActions BuildActions() {
   actions.onToggleFavorite = [](const std::string &key) {
     PushEvent(MenuEvent{MenuEventKind::ToggleFavorite, key, ""});
   };
-  actions.onClose = []() { PushEvent(MenuEvent{MenuEventKind::Close, "", ""}); };
+  // The close button must close the menu itself. It used to only queue a Close event, and the
+  // launcher ignored that event, so the X did nothing at all: only the back path (g_backPressed)
+  // actually cleared g_open. The event is still queued so the launcher can react (hide the
+  // compatibility menu, update the open button), but the native menu is already closed here.
+  // The player changed the appearance: the menu already shows it, the launcher saves it.
+  actions.onSetAppearance = [](const std::string &encoded) {
+    PushEvent(MenuEvent{MenuEventKind::Appearance, "appearance", encoded});
+  };
+  // The player asked for the HUD layout editor, which the launcher owns (the HUD modules are its
+  // own overlays).
+  actions.onEditHud = []() { PushEvent(MenuEvent{MenuEventKind::EditHud, "hud_editor", ""}); };
+  actions.onToggleCosmetic = [](const std::string &key) {
+    PushEvent(MenuEvent{MenuEventKind::ToggleCosmetic, key, ""});
+  };
+  // The profile list belongs to the launcher, and so does the per-instance binding: the menu only
+  // names the choice, the launcher saves it for the instance that is running.
+  actions.onSetProfile = [](const std::string &name) {
+    PushEvent(MenuEvent{MenuEventKind::SetProfile, name, ""});
+  };
+  actions.onSaveProfile = []() { PushEvent(MenuEvent{MenuEventKind::SaveProfile, "", ""}); };
+  actions.onSetControllerProfile = [](const std::string &name) {
+    PushEvent(MenuEvent{MenuEventKind::SetControllerProfile, "controller_profile", name});
+  };
+  actions.onClose = []() {
+    g_open.store(false, std::memory_order_relaxed);
+    PushEvent(MenuEvent{MenuEventKind::Close, "", ""});
+  };
   return actions;
 }
 
@@ -111,22 +170,43 @@ void ApplyInput(float width, float height) {
       x *= width / t.viewportWidth;
       y *= height / t.viewportHeight;
     }
+    const float previousY = g_lastTouchPos.y;
     g_lastTouchPos = ImVec2(x, y);
     io.AddMousePosEvent(x, y);
     switch (t.action) {
     case 0: // ACTION_DOWN
       g_touchActive = true;
+      g_touchScroll = 0.0f;
       io.AddMouseButtonEvent(0, true);
       break;
     case 1: // ACTION_UP
       g_touchActive = false;
+      g_touchScroll = 0.0f;
       io.AddMouseButtonEvent(0, false);
       break;
     case 2: // ACTION_MOVE
-      if (g_touchActive) io.AddMouseButtonEvent(0, true);
+      if (g_touchActive) {
+        io.AddMouseButtonEvent(0, true);
+        // A drag that belongs to a slider or a held switch must not also scroll the list. The
+        // check reads the previous frame's active item, which is exactly the item the finger
+        // grabbed on the previous move.
+        if (!ImGui::IsAnyItemActive()) {
+          constexpr float kWheelStep = 24.0f;
+          g_touchScroll += y - previousY;
+          while (g_touchScroll <= -kWheelStep) {
+            io.AddMouseWheelEvent(0.0f, -1.0f);
+            g_touchScroll += kWheelStep;
+          }
+          while (g_touchScroll >= kWheelStep) {
+            io.AddMouseWheelEvent(0.0f, 1.0f);
+            g_touchScroll -= kWheelStep;
+          }
+        }
+      }
       break;
     case 3: // ACTION_CANCEL
       g_touchActive = false;
+      g_touchScroll = 0.0f;
       io.AddMouseButtonEvent(0, false);
       break;
     default:
@@ -149,6 +229,49 @@ ImGuiKey PadKey(int button) {
 }
 
 /// Feeds the queued controller state into ImGui's navigation. Called on the render thread.
+/// Applies a new "last world" card, building its texture. Render thread, GL context current.
+///
+/// The engine owns the GL state, so what is touched here is read first and put back: the active
+/// texture unit, the 2D binding and the unpack alignment.
+void SyncLastWorld(MenuState &state) {
+  PendingWorld world;
+  {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (g_pendingWorld.generation == g_uploadedWorldGeneration) return;
+    world = g_pendingWorld;
+    g_uploadedWorldGeneration = g_pendingWorld.generation;
+  }
+  if (g_worldTexture != 0) {
+    glDeleteTextures(1, &g_worldTexture);
+    g_worldTexture = 0;
+  }
+  state.lastWorld = LastWorldCard{};
+  state.lastWorld.has = world.present;
+  state.lastWorld.name = world.name;
+  state.lastWorld.line1 = world.line1;
+  state.lastWorld.line2 = world.line2;
+  if (world.present && world.width > 0 && world.height > 0 && !world.rgba.empty()) {
+    GLint previousActive = 0, previousTexture = 0, previousAlignment = 4;
+    glGetIntegerv(GL_ACTIVE_TEXTURE, &previousActive);
+    glActiveTexture(GL_TEXTURE0);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &previousTexture);
+    glGetIntegerv(GL_UNPACK_ALIGNMENT, &previousAlignment);
+    glGenTextures(1, &g_worldTexture);
+    glBindTexture(GL_TEXTURE_2D, g_worldTexture);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, world.width, world.height, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                 world.rgba.data());
+    glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previousTexture));
+    glPixelStorei(GL_UNPACK_ALIGNMENT, previousAlignment);
+    glActiveTexture(static_cast<GLenum>(previousActive));
+    state.lastWorld.texture = g_worldTexture;
+  }
+}
+
 void ApplyPad() {
   ImGuiIO &io = ImGui::GetIO();
   std::vector<PadButton> buttons;
@@ -210,6 +333,34 @@ bool IsMenuLive() { return g_live.load(std::memory_order_relaxed); }
 
 bool IsMenuWanted() { return g_wanted.load(std::memory_order_relaxed); }
 
+bool SetAppearance(const std::string &encoded) { return theme::DecodeAppearance(encoded); }
+
+bool SetLastWorld(bool present, const std::string &name, const std::string &line1,
+                  const std::string &line2, int width, int height,
+                  const std::vector<unsigned char> &rgba) {
+  PendingWorld next;
+  next.present = present;
+  next.name = name;
+  next.line1 = line1;
+  next.line2 = line2;
+  bool pictureOk = true;
+  if (!rgba.empty()) {
+    const bool sizeOk = width > 0 && height > 0 && width <= kMaxWorldImage && height <= kMaxWorldImage &&
+                        rgba.size() == static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4u;
+    if (sizeOk) {
+      next.width = width;
+      next.height = height;
+      next.rgba = rgba;
+    } else {
+      pictureOk = false; // the text is still shown, without a picture
+    }
+  }
+  std::lock_guard<std::mutex> lock(g_mutex);
+  next.generation = g_pendingWorld.generation + 1;
+  g_pendingWorld = std::move(next);
+  return pictureOk;
+}
+
 MenuStatus GetStatus() {
   MenuStatus status;
   status.wanted = g_wanted.load(std::memory_order_relaxed);
@@ -253,6 +404,26 @@ void SetCatalogue(std::vector<MenuModuleRow> modules, std::string emptyReason) {
   std::lock_guard<std::mutex> lock(g_mutex);
   g_catalogue = std::move(modules);
   g_emptyReason = std::move(emptyReason);
+}
+
+void SetCosmetics(std::vector<MenuCosmeticRow> cosmetics) {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  g_cosmetics = std::move(cosmetics);
+}
+
+void SetControllerState(bool connected, std::string profileName,
+                        std::vector<std::string> profiles, int activeIndex) {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  g_controllerConnected = connected;
+  g_controllerName = std::move(profileName);
+  g_controllerProfiles = std::move(profiles);
+  g_controllerProfileIndex = activeIndex;
+}
+
+void SetProfiles(std::vector<std::string> names, int activeIndex) {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  g_profiles = std::move(names);
+  g_profileIndex = activeIndex;
 }
 
 void PushTouch(const TouchInput &touch) {
@@ -330,19 +501,39 @@ void Frame(float viewportWidth, float viewportHeight) {
     g_padStickX = 0.0f;
     g_padStickY = 0.0f;
     g_backPressed.store(false, std::memory_order_relaxed);
+    // A menu closed mid-drag never receives the ACTION_UP, so ImGui would keep the button held.
+    // On the next open that stale press counts as a drag on the header and moves the panel, which
+    // is why the menu crept to a new position after a few opens. Release it explicitly.
+    if (g_touchActive) {
+      g_touchActive = false;
+      g_touchScroll = 0.0f;
+      ImGui::GetIO().AddMouseButtonEvent(0, false);
+    }
     return;
   }
 
+  SyncLastWorld(g_state);
   ApplyInput(viewportWidth, viewportHeight);
   ApplyPad();
 
   // Copy the catalogue under the lock, then render from the copy: the render thread must not hold
   // the launcher's mutex for the length of a frame.
+  std::vector<MenuModuleRow> fresh;
+  std::string emptyReason;
   {
     std::lock_guard<std::mutex> lock(g_mutex);
-    g_state.modules = g_catalogue;
-    g_state.emptyReason = g_emptyReason;
+    fresh = g_catalogue;
+    emptyReason = g_emptyReason;
+    g_state.cosmetics = g_cosmetics;
+    g_state.controllerConnected = g_controllerConnected;
+    g_state.controllerName = g_controllerName;
+    g_state.controllerProfiles = g_controllerProfiles;
+    g_state.controllerProfileIndex = g_controllerProfileIndex;
+    g_state.profiles = g_profiles;
+    g_state.profileIndex = g_profileIndex;
   }
+  const float dt = ImGui::GetIO().DeltaTime > 0.0f ? ImGui::GetIO().DeltaTime : 1.0f / 60.0f;
+  MergeCatalogue(g_state, fresh, emptyReason, dt);
   g_state.open = true;
 
   ImGui_ImplOpenGL3_NewFrame();

@@ -15,27 +15,63 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 
 #include "imgui.h"
 
 namespace pl::menu::theme {
 
+/**
+ * What the player chose in Settings. Colours are 0xRRGGBB. Applied by {@link ApplyAppearance} and
+ * saved by the launcher through {@link EncodeAppearance} / {@link DecodeAppearance}.
+ */
+struct Appearance {
+  std::uint32_t accentRgb = 0x4A78FF; ///< Buttons, toggles, tabs.
+  std::uint32_t panelRgb = 0x0C1638;  ///< The glass panel's base colour (the old fixed navy).
+  int glassPercent = 40;              ///< 0 least see-through .. 100 most. Used when glassOn.
+  bool glassOn = false;               ///< Off keeps the original near-opaque panel.
+  int textMode = 0;                   ///< 0 auto, 1 light, 2 dark.
+};
+
+/** The live settings. Render thread. */
+Appearance &GetAppearance();
+
+/** Clamps the settings and refreshes the ImGui style so every token reads the new values. */
+void ApplyAppearance();
+
+/** The settings as {@code accent=RRGGBB;panel=RRGGBB;glass=N;on=0|1;text=N}. */
+std::string EncodeAppearance();
+
+/** Parses {@link EncodeAppearance}'s form into the live settings. False when it is unreadable. */
+bool DecodeAppearance(const std::string &text);
+
+/** Alpha (0-255) of the panel's base fill: near-opaque, or lower with glass on. */
+int PanelAlpha();
+
+/**
+ * Whether the menu draws light text. Auto picks whichever of light and dark contrasts better with
+ * the panel, allowing for how see-through the glass is.
+ */
+bool UsesLightText();
+
 /** The pack's colour tokens, each named after the role it plays, not the hue it happens to be. */
 namespace colour {
-inline ImU32 Abyss() { return IM_COL32(6, 11, 26, 255); }
-inline ImU32 Navy() { return IM_COL32(10, 19, 48, 255); }
-inline ImU32 Blue() { return IM_COL32(74, 120, 255, 255); }
-inline ImU32 BlueLight() { return IM_COL32(98, 140, 255, 255); }
-inline ImU32 BlueDark() { return IM_COL32(52, 88, 230, 255); }
+// The tokens that follow the player's appearance settings (accent, panel colour, text contrast) are
+// declared here and defined in MenuTheme.cpp. The rest are fixed brand colours.
+ImU32 Abyss();
+ImU32 Navy();
+ImU32 Blue();
+ImU32 BlueLight();
+ImU32 BlueDark();
+ImU32 Text();
+ImU32 Text2();
+ImU32 Text3();
 inline ImU32 Caramel() { return IM_COL32(245, 167, 66, 255); }
 inline ImU32 Green() { return IM_COL32(47, 211, 107, 255); }
 inline ImU32 GreenLight() { return IM_COL32(62, 226, 122, 255); }
 inline ImU32 GreenDark() { return IM_COL32(24, 160, 80, 255); }
 inline ImU32 Red() { return IM_COL32(255, 84, 104, 255); }
 inline ImU32 Orange() { return IM_COL32(255, 159, 46, 255); }
-inline ImU32 Text() { return IM_COL32(234, 240, 255, 255); }
-inline ImU32 Text2() { return IM_COL32(154, 168, 208, 255); }
-inline ImU32 Text3() { return IM_COL32(102, 116, 158, 255); }
 inline ImU32 OnGreen() { return IM_COL32(6, 36, 18, 255); }
 inline ImU32 White(int alpha) { return IM_COL32(255, 255, 255, alpha); }
 } // namespace colour

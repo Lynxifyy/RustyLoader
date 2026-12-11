@@ -67,6 +67,7 @@ set(SWEETLOADER_SOURCES
         src/pl/menu/MenuTheme.cpp
         src/pl/menu/MenuWidgets.cpp
         src/pl/menu/MenuRender.cpp
+        src/pl/menu/MenuMerge.cpp
         src/pl/menu/MenuFilter.cpp
         src/pl/menu/MenuHost.cpp
         src/pl/menu/MenuJni.cpp

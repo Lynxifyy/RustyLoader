@@ -42,7 +42,22 @@ struct InputFrame {
 };
 
 /** What a menu interaction asks the launcher to do. */
-enum class MenuEventKind { ToggleModule, SetConfig, ToggleFavorite, Close };
+enum class MenuEventKind {
+  ToggleModule,
+  AcceptRisk,
+  SetConfig,
+  ToggleFavorite,
+  Close,
+  Appearance,
+  EditHud,
+  ToggleCosmetic,
+  /** The player picked a controller profile in the Controller tab; {@code value} is its name. */
+  SetControllerProfile,
+  /** The player picked a mod profile in the Mods tab; {@code value} is its name. */
+  SetProfile,
+  /** The player asked to save the current module set as a new profile. */
+  SaveProfile,
+};
 
 /** One queued interaction. For {@link MenuEventKind::SetConfig}, {@code value} is "key=value". */
 struct MenuEvent {
@@ -61,6 +76,29 @@ void InstallMenu();
 
 /** @brief True once the menu's ImGui context and GLES backend are up. */
 bool IsMenuLive();
+
+/**
+ * @brief Applies saved appearance settings (the {@code theme::EncodeAppearance} form).
+ *
+ * <p>The launcher pushes the player's saved choice when it installs the menu. Safe from any thread
+ * before the first frame; the colours are plain integers read live by the render thread.
+ */
+bool SetAppearance(const std::string &encoded);
+
+/**
+ * @brief Sets the "last world" card on the Mods tab.
+ *
+ * <p>Any thread. The text is shown as given. {@code rgba} is the picture, {@code width} x
+ * {@code height} 8-bit RGBA, and may be empty for a world with no picture. The texture is created
+ * on the render thread, where the GL context is current, the next time the menu draws.
+ *
+ * @param present false clears the card (no world played yet).
+ * @return false when the picture's size is out of range or does not match its pixel count; the text
+ *     is still applied.
+ */
+bool SetLastWorld(bool present, const std::string &name, const std::string &line1,
+                  const std::string &line2, int width, int height,
+                  const std::vector<unsigned char> &rgba);
 
 /** @brief True once the launcher has asked for the menu ({@link InstallMenu} was called). */
 bool IsMenuWanted();
@@ -95,6 +133,26 @@ void Frame(float viewportWidth, float viewportHeight);
 
 /** @brief Replaces the module catalogue the Mods tab shows. Launcher thread. */
 void SetCatalogue(std::vector<MenuModuleRow> modules, std::string emptyReason);
+
+/** @brief Replaces the cosmetic catalogue the Cosmetics tab shows. Launcher thread. */
+void SetCosmetics(std::vector<MenuCosmeticRow> cosmetics);
+
+/**
+ * @brief Reports whether a controller is connected, and the active profile's name.
+ *
+ * <p>Launcher thread. The Controller tab is only shown while {@code connected} is true, so a player
+ * on a touch screen is not shown a tab with nothing to say.
+ */
+void SetControllerState(bool connected, std::string profileName,
+                        std::vector<std::string> profiles = {}, int activeIndex = 0);
+
+/**
+ * @brief Replaces the mod profiles the Mods tab lists, and marks the active one.
+ *
+ * <p>Launcher thread. A profile is a named set of enabled modules, saved per instance, so the
+ * column reflects what this instance will actually run rather than a fixed list of names.
+ */
+void SetProfiles(std::vector<std::string> names, int activeIndex);
 
 /** @brief Queues a touch event for the next frame. Launcher thread. */
 void PushTouch(const TouchInput &touch);

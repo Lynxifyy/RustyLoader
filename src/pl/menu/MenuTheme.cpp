@@ -5,7 +5,10 @@
 
 #include "pl/menu/MenuTheme.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -114,6 +117,121 @@ Fonts LoadFonts(const char *assetDir) {
   return g_fonts;
 }
 
+// ---- Appearance ---------------------------------------------------------------------------------
+namespace {
+
+Appearance g_appearance;
+
+int Chan(std::uint32_t rgb, int shift) { return static_cast<int>((rgb >> shift) & 0xFFu); }
+
+ImU32 Rgb(std::uint32_t rgb, int alpha = 255) {
+  return IM_COL32(Chan(rgb, 16), Chan(rgb, 8), Chan(rgb, 0), alpha);
+}
+
+/// Moves each channel toward {@code target} (0 or 255) by {@code t} in [0, 1].
+ImU32 Shift(std::uint32_t rgb, int target, float t) {
+  auto mix = [&](int c) { return static_cast<int>(static_cast<float>(c) + (target - c) * t + 0.5f); };
+  return IM_COL32(mix(Chan(rgb, 16)), mix(Chan(rgb, 8)), mix(Chan(rgb, 0)), 255);
+}
+
+/// WCAG relative luminance of a 0xRRGGBB colour.
+float Luminance(std::uint32_t rgb) {
+  auto lin = [](int c) {
+    const float x = static_cast<float>(c) / 255.0f;
+    return x <= 0.03928f ? x / 12.92f : std::pow((x + 0.055f) / 1.055f, 2.4f);
+  };
+  return 0.2126f * lin(Chan(rgb, 16)) + 0.7152f * lin(Chan(rgb, 8)) + 0.0722f * lin(Chan(rgb, 0));
+}
+
+int Clamp(int v, int lo, int hi) { return std::max(lo, std::min(hi, v)); }
+
+} // namespace
+
+Appearance &GetAppearance() { return g_appearance; }
+
+int PanelAlpha() {
+  if (!g_appearance.glassOn) return 238; // the original frosted navy
+  const float t = static_cast<float>(Clamp(g_appearance.glassPercent, 0, 100)) / 100.0f;
+  return static_cast<int>(238.0f - t * (238.0f - 110.0f) + 0.5f);
+}
+
+bool UsesLightText() {
+  if (g_appearance.textMode == 1) return true;
+  if (g_appearance.textMode == 2) return false;
+  // Auto. With the glass on the panel lets the game through, so blend the panel with a typical
+  // mid-dark scene before judging it; a panel judged alone would be too optimistic.
+  const float panel = Luminance(g_appearance.panelRgb);
+  const float opacity = static_cast<float>(PanelAlpha()) / 255.0f;
+  const float effective = opacity * panel + (1.0f - opacity) * 0.18f;
+  // Light text wins while the background is darker than the point where white and black contrast
+  // equally (luminance 0.179).
+  return effective <= 0.179f;
+}
+
+void ApplyAppearance() {
+  Appearance &a = g_appearance;
+  a.accentRgb &= 0xFFFFFFu;
+  a.panelRgb &= 0xFFFFFFu;
+  a.glassPercent = Clamp(a.glassPercent, 0, 100);
+  a.textMode = Clamp(a.textMode, 0, 2);
+  ApplyStyle(); // no-op until a context exists; the tokens themselves are read live
+}
+
+std::string EncodeAppearance() {
+  char buffer[96];
+  std::snprintf(buffer, sizeof buffer, "accent=%06X;panel=%06X;glass=%d;on=%d;text=%d",
+                static_cast<unsigned>(g_appearance.accentRgb & 0xFFFFFFu),
+                static_cast<unsigned>(g_appearance.panelRgb & 0xFFFFFFu), g_appearance.glassPercent,
+                g_appearance.glassOn ? 1 : 0, g_appearance.textMode);
+  return buffer;
+}
+
+bool DecodeAppearance(const std::string &text) {
+  Appearance next = g_appearance;
+  bool any = false;
+  std::size_t pos = 0;
+  while (pos < text.size()) {
+    std::size_t end = text.find(';', pos);
+    if (end == std::string::npos) end = text.size();
+    const std::string part = text.substr(pos, end - pos);
+    pos = end + 1;
+    const std::size_t eq = part.find('=');
+    if (eq == std::string::npos) continue;
+    const std::string key = part.substr(0, eq);
+    const std::string value = part.substr(eq + 1);
+    char *tail = nullptr;
+    if (key == "accent" || key == "panel") {
+      const unsigned long v = std::strtoul(value.c_str(), &tail, 16);
+      if (tail == value.c_str() || value.size() > 6) continue;
+      (key == "accent" ? next.accentRgb : next.panelRgb) = static_cast<std::uint32_t>(v) & 0xFFFFFFu;
+      any = true;
+    } else if (key == "glass" || key == "on" || key == "text") {
+      const long v = std::strtol(value.c_str(), &tail, 10);
+      if (tail == value.c_str()) continue;
+      if (key == "glass") next.glassPercent = static_cast<int>(v);
+      if (key == "on") next.glassOn = v != 0;
+      if (key == "text") next.textMode = static_cast<int>(v);
+      any = true;
+    }
+  }
+  if (!any) return false;
+  g_appearance = next;
+  ApplyAppearance();
+  return true;
+}
+
+namespace colour {
+ImU32 Navy() { return Rgb(g_appearance.panelRgb); }
+ImU32 Abyss() { return Shift(g_appearance.panelRgb, 0, 0.5f); }
+ImU32 Blue() { return Rgb(g_appearance.accentRgb); }
+ImU32 BlueLight() { return Shift(g_appearance.accentRgb, 255, 0.12f); }
+ImU32 BlueDark() { return Shift(g_appearance.accentRgb, 0, 0.18f); }
+ImU32 Text() { return UsesLightText() ? IM_COL32(234, 240, 255, 255) : IM_COL32(16, 22, 40, 255); }
+ImU32 Text2() { return UsesLightText() ? IM_COL32(154, 168, 208, 255) : IM_COL32(52, 64, 104, 255); }
+ImU32 Text3() { return UsesLightText() ? IM_COL32(102, 116, 158, 255) : IM_COL32(86, 98, 138, 255); }
+} // namespace colour
+
+
 void ApplyStyle() {
   if (ImGui::GetCurrentContext() == nullptr) return;
   ImGuiStyle &s = ImGui::GetStyle();
@@ -133,26 +251,29 @@ void ApplyStyle() {
   s.ScrollbarSize = 6;
 
   ImVec4 *c = s.Colors;
-  c[ImGuiCol_Text] = ImColor(234, 240, 255);
-  c[ImGuiCol_TextDisabled] = ImColor(102, 116, 158);
+  c[ImGuiCol_Text] = ImColor(colour::Text());
+  c[ImGuiCol_TextDisabled] = ImColor(colour::Text3());
   c[ImGuiCol_WindowBg] = ImVec4(0, 0, 0, 0);
   c[ImGuiCol_ChildBg] = ImVec4(0, 0, 0, 0);
   c[ImGuiCol_PopupBg] = ImColor(14, 24, 58, 245);
   c[ImGuiCol_Border] = ImColor(255, 255, 255, 36);
   c[ImGuiCol_FrameBg] = ImColor(4, 9, 26, 120);
   c[ImGuiCol_FrameBgHovered] = ImColor(255, 255, 255, 20);
-  c[ImGuiCol_FrameBgActive] = ImColor(74, 120, 255, 40);
+  {
+    const ImVec4 accent = ImColor(colour::Blue());
+    c[ImGuiCol_FrameBgActive] = ImVec4(accent.x, accent.y, accent.z, 0.16f);
+    c[ImGuiCol_Header] = ImVec4(accent.x, accent.y, accent.z, 0.27f);
+    c[ImGuiCol_HeaderHovered] = ImVec4(accent.x, accent.y, accent.z, 0.39f);
+    c[ImGuiCol_HeaderActive] = ImVec4(accent.x, accent.y, accent.z, 0.51f);
+    c[ImGuiCol_TextSelectedBg] = ImVec4(accent.x, accent.y, accent.z, 0.43f);
+  }
   c[ImGuiCol_ScrollbarBg] = ImVec4(0, 0, 0, 0);
   c[ImGuiCol_ScrollbarGrab] = ImColor(255, 255, 255, 70);
   c[ImGuiCol_ScrollbarGrabHovered] = ImColor(255, 255, 255, 110);
   c[ImGuiCol_ScrollbarGrabActive] = ImColor(255, 255, 255, 140);
-  c[ImGuiCol_Header] = ImColor(74, 120, 255, 70);
-  c[ImGuiCol_HeaderHovered] = ImColor(74, 120, 255, 100);
-  c[ImGuiCol_HeaderActive] = ImColor(74, 120, 255, 130);
   c[ImGuiCol_Button] = ImColor(255, 255, 255, 20);
   c[ImGuiCol_ButtonHovered] = ImColor(255, 255, 255, 36);
   c[ImGuiCol_ButtonActive] = ImColor(255, 255, 255, 50);
-  c[ImGuiCol_TextSelectedBg] = ImColor(74, 120, 255, 110);
 }
 
 } // namespace pl::menu::theme

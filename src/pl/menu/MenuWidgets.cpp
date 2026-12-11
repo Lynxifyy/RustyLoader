@@ -8,6 +8,7 @@
 
 #include "pl/menu/MenuWidgets.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -75,13 +76,34 @@ void Glass(ImVec2 a, ImVec2 b, float r, bool shadow, ImU32 tint) {
                        IM_COL32(0, 0, 8, 16), r + e);
     }
   }
-  d->AddRectFilled(a, b, IM_COL32(12, 22, 56, 238), r); // frosted navy base
-  d->AddRectFilled(a, b, tint, r);                      // tint
-  d->AddRectFilled(a, ImVec2(b.x, a.y + (b.y - a.y) * 0.42f), IM_COL32(255, 255, 255, 14), r,
-                   ImDrawFlags_RoundCornersTop); // sheen
-  d->AddRect(a, b, IM_COL32(255, 255, 255, 40), r, 0, 1.0f); // hairline border
+  const theme::Appearance &ap = theme::GetAppearance();
+  const int baseAlpha = theme::PanelAlpha();
+  const ImU32 panel = theme::colour::Navy();
+  if (baseAlpha < 200) {
+    // A see-through panel lets a bright scene wash the text out. A dark layer under it keeps the
+    // effective background dark enough to read, without losing the glass look.
+    d->AddRectFilled(a, b, (theme::colour::Abyss() & 0x00FFFFFFu) |
+                               (static_cast<ImU32>((200 - baseAlpha) * 0.7f) << IM_COL32_A_SHIFT), r);
+  }
+  d->AddRectFilled(a, b, (panel & 0x00FFFFFFu) | (static_cast<ImU32>(baseAlpha) << IM_COL32_A_SHIFT), r);
+  d->AddRectFilled(a, b, tint, r); // tint
+  // The sheen fades out instead of ending on a hard edge. A flat rect over the top 42% read as a
+  // band drawn across the panel, which is what "there is a stripe over the menu" was.
+  const int sheenAlpha = ap.glassOn ? 32 : 14;
+  const ImU32 sheenTop = IM_COL32(255, 255, 255, sheenAlpha);
+  const ImU32 sheenFade = IM_COL32(255, 255, 255, 0);
+  const float sheenBottom = a.y + (b.y - a.y) * 0.42f;
+  const float head = std::min(r, sheenBottom - a.y);
+  if (head > 0.0f) {
+    d->AddRectFilled(a, ImVec2(b.x, a.y + head), sheenTop, r, ImDrawFlags_RoundCornersTop);
+  }
+  if (sheenBottom > a.y + head) {
+    d->AddRectFilledMultiColor(ImVec2(a.x, a.y + head), ImVec2(b.x, sheenBottom), sheenTop,
+                               sheenTop, sheenFade, sheenFade);
+  }
+  d->AddRect(a, b, IM_COL32(255, 255, 255, ap.glassOn ? 76 : 40), r, 0, 1.0f); // hairline border
   d->AddLine(ImVec2(a.x + r, a.y + 0.5f), ImVec2(b.x - r, a.y + 0.5f),
-             IM_COL32(255, 255, 255, 70)); // top light
+             IM_COL32(255, 255, 255, ap.glassOn ? 110 : 70)); // top light
 }
 
 void Hairline(float x0, float x1, float y) {
@@ -146,9 +168,11 @@ void DrawIcon(Icon ic, ImVec2 c, float s, ImU32 col, float t) {
     for (int i = -1; i <= 1; ++i) d->AddCircleFilled({c.x + i * h * 0.5f, c.y}, h * 0.12f, col);
     break;
   case Icon::Puzzle:
+    // The knobs sit on the body's edges. Centred above it, the top one read as a padlock shackle,
+    // so every module card looked locked.
     d->AddRect({c.x - h * 0.6f, c.y - h * 0.35f}, {c.x + h * 0.6f, c.y + h * 0.7f}, col, 3.0f, 0, t);
-    d->AddCircle({c.x, c.y - h * 0.5f}, h * 0.26f, col, 0, t);
-    d->AddCircle({c.x + h * 0.62f, c.y + h * 0.15f}, h * 0.24f, col, 0, t);
+    d->AddCircle({c.x, c.y - h * 0.35f}, h * 0.26f, col, 0, t);
+    d->AddCircle({c.x + h * 0.6f, c.y + h * 0.15f}, h * 0.24f, col, 0, t);
     break;
   case Icon::Replay:
     d->PathArcTo(c, h * 0.65f, 0.7f, 5.5f);
@@ -204,6 +228,14 @@ void DrawIcon(Icon ic, ImVec2 c, float s, ImU32 col, float t) {
     d->AddCircle({c.x, c.y - h * 0.15f}, h * 0.45f, col, 0, t);
     d->AddLine({c.x - h * 0.3f, c.y + h * 0.15f}, {c.x, c.y + h * 0.8f}, col, t);
     d->AddLine({c.x + h * 0.3f, c.y + h * 0.15f}, {c.x, c.y + h * 0.8f}, col, t);
+    break;
+  case Icon::Gamepad:
+    d->AddRect({c.x - h * 0.92f, c.y - h * 0.42f}, {c.x + h * 0.92f, c.y + h * 0.58f}, col,
+               h * 0.42f, 0, t);
+    d->AddLine({c.x - h * 0.52f, c.y + h * 0.05f}, {c.x - h * 0.18f, c.y + h * 0.05f}, col, t);
+    d->AddLine({c.x - h * 0.35f, c.y - h * 0.12f}, {c.x - h * 0.35f, c.y + h * 0.22f}, col, t);
+    d->AddCircleFilled({c.x + h * 0.34f, c.y - h * 0.08f}, h * 0.09f, col);
+    d->AddCircleFilled({c.x + h * 0.56f, c.y + h * 0.14f}, h * 0.09f, col);
     break;
   }
 }
@@ -262,21 +294,26 @@ bool GlassButton(const char *id, const char *label, ImVec2 size, bool danger, bo
   return clicked;
 }
 
-bool Toggle(const char *id, bool *v) {
+bool Toggle(const char *id, bool *v, bool enabled) {
   const ImVec2 p = ImGui::GetCursorScreenPos();
   const ImVec2 size(40, 22);
   bool hov = false, held = false;
-  const bool clicked = Hit(id, p, size, &hov, &held);
+  const bool clicked = enabled && Hit(id, p, size, &hov, &held);
   if (clicked) *v = !*v;
   const float t = Anim(ImGui::GetID(id), *v ? 1.0f : 0.0f, 18.0f);
   ImDrawList *d = DL();
   if (t > 0.01f)
-    GradientRounded(p, {p.x + 40, p.y + 22}, 11, Mul(theme::colour::GreenLight(), t),
-                    Mul(theme::colour::GreenDark(), t));
-  d->AddRectFilled(p, {p.x + 40, p.y + 22}, theme::colour::White(int(26 * (1 - t))), 11);
-  d->AddRect(p, {p.x + 40, p.y + 22}, theme::colour::White(int(60 * (1 - t))), 11);
+    GradientRounded(p, {p.x + 40, p.y + 22}, 11,
+                    Mul(theme::colour::GreenLight(), enabled ? t : t * 0.35f),
+                    Mul(theme::colour::GreenDark(), enabled ? t : t * 0.35f));
+  d->AddRectFilled(p, {p.x + 40, p.y + 22},
+                   theme::colour::White(enabled ? int(26 * (1 - t)) : 12), 11);
+  d->AddRect(p, {p.x + 40, p.y + 22},
+             theme::colour::White(enabled ? int(60 * (1 - t)) : 34), 11);
   d->AddCircleFilled({p.x + 11 + 18 * t, p.y + 11}, 8.0f,
-                     *v ? IM_COL32(255, 255, 255, 255) : IM_COL32(190, 202, 235, 255));
+                     !enabled ? IM_COL32(120, 130, 155, 255)
+                              : (*v ? IM_COL32(255, 255, 255, 255)
+                                    : IM_COL32(190, 202, 235, 255)));
   return clicked;
 }
 
@@ -298,10 +335,14 @@ bool CheckBox(const char *id, const char *label, bool *v) {
   return clicked;
 }
 
-bool Slider(const char *id, float *v, float lo, float hi) {
-  const float w = ImGui::GetContentRegionAvail().x;
+bool Slider(const char *id, float *v, float lo, float hi, float width) {
+  float w = width > 0.0f ? width : ImGui::GetContentRegionAvail().x;
   const ImVec2 p = ImGui::GetCursorScreenPos();
-  const ImVec2 size(w, 22);
+  // Never draw past the window's right edge: a slider that overflows its panel is drawn over the
+  // rest of the menu, and its thumb can land outside the panel entirely.
+  const float room = ImGui::GetWindowPos().x + ImGui::GetWindowSize().x - p.x - 8.0f;
+  if (room > 0.0f) w = std::min(w, room);
+  const ImVec2 size(std::max(w, 1.0f), 22);
   bool hov = false, held = false;
   Hit(id, p, size, &hov, &held);
   bool changed = false;

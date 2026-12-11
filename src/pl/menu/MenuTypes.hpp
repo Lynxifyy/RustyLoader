@@ -43,7 +43,24 @@ struct MenuModuleRow {
   bool hasConfig = false;
   /** Non-empty when the module cannot run in this build; the row is badged and its toggle refused. */
   std::string unavailableReason;
+  /**
+   * Non-empty when enabling the module needs a one-time "use at your own risk" confirmation.
+   *
+   * <p>Server-decided modules are not unavailable: they can be enabled, but the outcome is the
+   * server's call (or automating it may break server rules). The menu must ask once instead of
+   * silently refusing the toggle.
+   */
+  std::string riskWarning;
+  bool riskAccepted = false;
   std::vector<MenuConfigRow> configs;
+};
+
+/** One cosmetic in the Cosmetics tab. */
+struct MenuCosmeticRow {
+  std::string stableKey; ///< "cape:<id>", "accessory:<id>" or "pet:<id>".
+  std::string name;
+  std::string category; ///< "cape", "accessory" or "pet".
+  bool equipped = false;
 };
 
 /** The Mods tab's filter: the search text, the favourites-only toggle and a group chip. */
@@ -52,6 +69,8 @@ struct MenuFilter {
   bool favoritesOnly = false;
   /** Empty means "All"; otherwise a module matches only when its groupName equals this. */
   std::string group;
+  /** When set, a module that cannot run on this build is hidden instead of shown greyed out. */
+  bool availableOnly = false;
 };
 
 /**

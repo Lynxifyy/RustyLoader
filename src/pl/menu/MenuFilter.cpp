@@ -39,6 +39,7 @@ std::vector<int> VisibleModuleIndices(const std::vector<MenuModuleRow> &modules,
   for (std::size_t i = 0; i < modules.size(); ++i) {
     const MenuModuleRow &row = modules[i];
     if (filter.favoritesOnly && !row.favorite) continue;
+    if (filter.availableOnly && !row.unavailableReason.empty()) continue;
     if (!filter.group.empty() && row.groupName != filter.group) continue;
     if (!MatchesSearch(row, filter.search.c_str())) continue;
     out.push_back(static_cast<int>(i));
