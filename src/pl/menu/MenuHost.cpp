@@ -7,6 +7,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <cmath>
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -85,6 +86,10 @@ constexpr int kMaxInitFailures = 5;
 
 /// Tracks the touch pointer ImGui is following, so a move without a fresh down still maps.
 bool g_touchActive = false;
+/// True once the current finger has travelled far enough to be a scroll rather than a tap.
+bool g_touchDragging = false;
+/// Where the finger landed, in display coordinates, so the drag slop is measured from the press.
+ImVec2 g_touchDownPos{0, 0};
 // Pixels of a vertical finger drag not yet turned into a wheel step. ImGui has no drag-to-scroll,
 // so a swipe is translated into wheel events; the list then scrolls under the finger.
 float g_touchScroll = 0.0f;
@@ -160,52 +165,72 @@ void ApplyInput(float width, float height) {
     g_open.store(false, std::memory_order_relaxed);
     PushEvent(MenuEvent{MenuEventKind::Close, "", ""});
   }
+  // A finger that travels further than this is a scroll, not a tap. Below it the press is kept so
+  // the widget under the finger still gets its click on lift.
+  constexpr float kDragSlop = 12.0f;
   for (const TouchInput &t : touches) {
-    // The touch arrives in the view's coordinate space; ImGui's display is the same surface, so no
-    // scaling is needed when the two agree. When the view reports its own size, scale to it so a
-    // letterboxed or rotated surface still maps correctly.
+    // The touch arrives in the view's coordinate space. The menu draws at the GL viewport size, and
+    // the two differ whenever the game renders below the display's resolution (render scale, a
+    // letterboxed surface), so a raw coordinate would land on a different control than the one the
+    // player touched. The launcher reports the view size; scale into the display and clamp.
     float x = t.x;
     float y = t.y;
     if (t.viewportWidth > 0.0f && t.viewportHeight > 0.0f) {
       x *= width / t.viewportWidth;
       y *= height / t.viewportHeight;
     }
+    x = std::max(0.0f, std::min(width, x));
+    y = std::max(0.0f, std::min(height, y));
     const float previousY = g_lastTouchPos.y;
     g_lastTouchPos = ImVec2(x, y);
     io.AddMousePosEvent(x, y);
     switch (t.action) {
     case 0: // ACTION_DOWN
       g_touchActive = true;
+      g_touchDragging = false;
+      g_touchDownPos = ImVec2(x, y);
       g_touchScroll = 0.0f;
       io.AddMouseButtonEvent(0, true);
       break;
     case 1: // ACTION_UP
+      if (g_touchActive && !g_touchDragging) io.AddMouseButtonEvent(0, false);
       g_touchActive = false;
+      g_touchDragging = false;
       g_touchScroll = 0.0f;
-      io.AddMouseButtonEvent(0, false);
       break;
     case 2: // ACTION_MOVE
-      if (g_touchActive) {
-        io.AddMouseButtonEvent(0, true);
-        // A drag that belongs to a slider or a held switch must not also scroll the list. The
-        // check reads the previous frame's active item, which is exactly the item the finger
-        // grabbed on the previous move.
-        if (!ImGui::IsAnyItemActive()) {
-          constexpr float kWheelStep = 24.0f;
-          g_touchScroll += y - previousY;
-          while (g_touchScroll <= -kWheelStep) {
-            io.AddMouseWheelEvent(0.0f, -1.0f);
-            g_touchScroll += kWheelStep;
-          }
-          while (g_touchScroll >= kWheelStep) {
-            io.AddMouseWheelEvent(0.0f, 1.0f);
-            g_touchScroll -= kWheelStep;
-          }
+      if (!g_touchActive) break;
+      if (!g_touchDragging) {
+        const float dx = x - g_touchDownPos.x;
+        const float dy = y - g_touchDownPos.y;
+        // Only a mostly vertical travel is a scroll: the menu's own sliders and toggles are
+        // horizontal, so a sideways drag stays theirs and a vertical one never fights them.
+        const bool mostlyVertical = std::abs(dy) > std::abs(dx) * 1.5f;
+        if (mostlyVertical && dx * dx + dy * dy > kDragSlop * kDragSlop) {
+          g_touchDragging = true;
+          // Release the press so the widget the finger landed on does not also fire on lift.
+          io.AddMouseButtonEvent(0, false);
+          g_touchScroll = 0.0f;
+        } else {
+          io.AddMouseButtonEvent(0, true);
+        }
+      }
+      if (g_touchDragging) {
+        constexpr float kWheelStep = 24.0f;
+        g_touchScroll += y - previousY;
+        while (g_touchScroll <= -kWheelStep) {
+          io.AddMouseWheelEvent(0.0f, -1.0f);
+          g_touchScroll += kWheelStep;
+        }
+        while (g_touchScroll >= kWheelStep) {
+          io.AddMouseWheelEvent(0.0f, 1.0f);
+          g_touchScroll -= kWheelStep;
         }
       }
       break;
     case 3: // ACTION_CANCEL
       g_touchActive = false;
+      g_touchDragging = false;
       g_touchScroll = 0.0f;
       io.AddMouseButtonEvent(0, false);
       break;
@@ -397,7 +422,10 @@ bool IsOpen() { return g_open.load(std::memory_order_relaxed); }
 
 void SetOpen(bool open) {
   g_open.store(open, std::memory_order_relaxed);
-  if (!open) g_touchActive = false;
+  if (!open) {
+    g_touchActive = false;
+    g_touchDragging = false;
+  }
 }
 
 void SetCatalogue(std::vector<MenuModuleRow> modules, std::string emptyReason) {
@@ -506,6 +534,7 @@ void Frame(float viewportWidth, float viewportHeight) {
     // is why the menu crept to a new position after a few opens. Release it explicitly.
     if (g_touchActive) {
       g_touchActive = false;
+      g_touchDragging = false;
       g_touchScroll = 0.0f;
       ImGui::GetIO().AddMouseButtonEvent(0, false);
     }

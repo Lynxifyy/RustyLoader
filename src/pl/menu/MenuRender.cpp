@@ -83,18 +83,6 @@ Icon TabIcon(MenuTab tab) {
 }
 
 void Header(ImVec2 o, MenuState &s, const MenuActions &actions) {
-  // Drag handle: the brand block. The menu is a free-floating overlay, so the player can move it
-  // clear of the game's own HUD. The invisible button sits before (and under) the tab bar, so a
-  // tab click still wins the hit test.
-  ImGui::SetCursorScreenPos({o.x + 10, o.y + 6});
-  ImGui::InvisibleButton("##menu_drag", ImVec2(250, 48));
-  if (ImGui::IsItemActive() && ImGui::IsMouseDragging(0, 6.0f)) {
-    // A tap on the brand is not a drag, and a delta from a stalled frame is clamped: an unbounded
-    // jump is how the panel used to end up somewhere else after a few opens.
-    const ImVec2 delta = ImGui::GetIO().MouseDelta;
-    s.dragOffsetX += std::max(-80.0f, std::min(80.0f, delta.x));
-    s.dragOffsetY += std::max(-80.0f, std::min(80.0f, delta.y));
-  }
   float x = o.x + 18;
   for (const char *c = "CARAMEL CLIENT"; *c != '\0'; ++c) {
     const char ch[2] = {*c, '\0'};
@@ -103,8 +91,17 @@ void Header(ImVec2 o, MenuState &s, const MenuActions &actions) {
     x += ImGui::CalcTextSize(ch).x + 1.6f;
     ImGui::PopFont();
   }
-  // A grip beside the brand says the panel can be moved without a separate title bar.
+  // A grip beside the brand says the panel can be moved, and it is the whole drag handle: the
+  // brand block used to be one, so a tap that slid a few pixels on the header dragged the panel and
+  // left it pinned against an edge. The grip is small and only starts a drag after a real move.
   ui::DrawIcon(Icon::Dots, {x + 8, o.y + 31}, 14, theme::colour::Text3());
+  ImGui::SetCursorScreenPos({x + 1, o.y + 20});
+  ImGui::InvisibleButton("##menu_drag", ImVec2(22, 22));
+  if (ImGui::IsItemActive() && ImGui::IsMouseDragging(0, 18.0f)) {
+    const ImVec2 delta = ImGui::GetIO().MouseDelta;
+    s.dragOffsetX += std::max(-80.0f, std::min(80.0f, delta.x));
+    s.dragOffsetY += std::max(-80.0f, std::min(80.0f, delta.y));
+  }
 
   const std::vector<MenuTab> tabs = VisibleTabs(s);
   constexpr int kMaxTabs = 6;
