@@ -5,13 +5,16 @@
 
 #include "pl/runtime/BerryApiBridge.h"
 
+#include "pl/runtime/BerryConfigMirror.hpp"
 #include "pl/runtime/BerryReplayMirror.hpp"
 #include "pl/runtime/BerryGovernorMirror.hpp"
 
 #include <dlfcn.h>
 
 #include <atomic>
+#include <cstddef>
 #include <mutex>
+#include <vector>
 
 #include "pl/runtime/BerrySeamProvider.hpp"
 
@@ -36,6 +39,8 @@ constexpr const char *kLibraryName = "libBerryAPI.so";
 // caller that declared `bool (*)()` could read a true as false. The typedefs match the real
 // signature.
 using InjectFn = int (*)();
+using InjectWithConfigFn = int (*)(const BerryConfigMirror *);
+using DetachFn = void (*)();
 using IsAttachedFn = int (*)();
 using VersionFn = const char *(*)();
 using SetWorldSeamFn = std::int32_t (*)(const void *);
@@ -55,12 +60,17 @@ using GovernorAbiVersionFn = std::uint32_t (*)();
 using GetCosmeticApiFn = const pl::berry::CosmeticApiMirror *(*)();
 using CosmeticStructSizeFn = std::uint32_t (*)();
 using CosmeticAbiVersionFn = std::uint32_t (*)();
+// Berry::Log::Recent(size_t) -> std::vector<std::string>, a C++ symbol (mangled). Optional: a
+// library without it still loads; the diagnostic then reports nothing.
+using RecentFn = std::vector<std::string> (*)(std::size_t);
 
 std::atomic<bool> g_attempted{false};
 std::atomic<bool> g_loaded{false};
 std::atomic<bool> g_hasAttachQuery{false};
 std::atomic<bool> g_attachAttempted{false};
 InjectFn g_inject = nullptr;
+InjectWithConfigFn g_injectWithConfig = nullptr;
+DetachFn g_detach = nullptr;
 IsAttachedFn g_isAttached = nullptr;
 VersionFn g_version = nullptr;
 SetWorldSeamFn g_setWorldSeam = nullptr;
@@ -77,6 +87,7 @@ GovernorAbiVersionFn g_governorAbiVersion = nullptr;
 GetCosmeticApiFn g_getCosmeticApi = nullptr;
 CosmeticStructSizeFn g_cosmeticStructSize = nullptr;
 CosmeticAbiVersionFn g_cosmeticAbiVersion = nullptr;
+RecentFn g_recent = nullptr;
 std::atomic<bool> g_seamBound{false};
 std::string g_loadError;
 
@@ -106,6 +117,8 @@ void LoadOnce() {
   g_version = Resolve<VersionFn>(handle, "BERRY_Version");
   g_isAttached = Resolve<IsAttachedFn>(handle, "BERRY_IsAttached");
   g_inject = Resolve<InjectFn>(handle, "BERRY_Inject");
+  g_injectWithConfig = Resolve<InjectWithConfigFn>(handle, "BERRY_InjectWithConfig");
+  g_detach = Resolve<DetachFn>(handle, "BERRY_Detach");
   // The world-seam surface (BerryAPI ABI v8). Optional: a library without it still loads and
   // attaches, and the world feed simply stays off.
   g_setWorldSeam = Resolve<SetWorldSeamFn>(handle, "BERRY_SetWorldSeam");
@@ -125,6 +138,8 @@ void LoadOnce() {
   g_getCosmeticApi = Resolve<GetCosmeticApiFn>(handle, "BERRY_GetCosmeticApi");
   g_cosmeticStructSize = Resolve<CosmeticStructSizeFn>(handle, "BERRY_CosmeticStructSize");
   g_cosmeticAbiVersion = Resolve<CosmeticAbiVersionFn>(handle, "BERRY_CosmeticAbiVersion");
+  // Diagnostic only; the mangled name is stable for `static std::vector<std::string> Recent(size_t)`.
+  g_recent = Resolve<RecentFn>(handle, "_ZN5Berry3Log6RecentEm");
 
   // The version string is the cheapest proof the ABI is the one we expect; without it the library
   // is not BerryAPI as this bridge understands it, so it is treated as absent.
@@ -173,6 +188,16 @@ std::string Version() {
   return v != nullptr ? std::string(v) : std::string();
 }
 
+std::string RecentLog() {
+  if (!EnsureLoaded() || g_recent == nullptr) return std::string();
+  std::string out;
+  for (const auto &line : g_recent(200)) {
+    if (!out.empty()) out.push_back('\n');
+    out += line;
+  }
+  return out;
+}
+
 bool Attached() {
   if (!g_loaded.load(std::memory_order_acquire)) return false;
   if (!g_hasAttachQuery.load(std::memory_order_relaxed) || g_isAttached == nullptr) return false;
@@ -189,6 +214,45 @@ bool EnsureAttached() {
   // BerryAPI checks its own hook backend and returns false when it has none; a false here is a
   // reported failure, not a crash, so the caller can grey the dependent features.
   g_inject();
+  return Attached();
+}
+
+bool EnsureAttachedWithConfig(const std::string &scriptDirectory,
+                              const std::string &anchorKey,
+                              bool devMode,
+                              const std::string &dataDirectory,
+                              std::uint64_t localPlayerId) {
+  // Same one-shot rule as EnsureAttached: a second attempt after a failure would install a
+  // half-built hook set, which is worse than reporting the failure.
+  if (g_attachAttempted.exchange(true, std::memory_order_acq_rel)) return Attached();
+  if (!EnsureLoaded()) return false;
+  if (g_injectWithConfig == nullptr) {
+    // An older library has no config entry point. Start the runtime through the default inject so
+    // overlays and replay still work; scripts stay off because that config has no script directory.
+    if (Attached()) return true;
+    if (g_inject == nullptr) return false;
+    g_inject();
+    return Attached();
+  }
+  // The ELF constructor auto-attaches with defaults, and Engine::Attach() returns early once
+  // attached, so a configured bootstrap only takes effect after a detach. This runs on the first
+  // game tick, before any hook has fired.
+  if (Attached() && g_detach != nullptr) g_detach();
+  BerryConfigMirror cfg{};
+  cfg.size = sizeof(cfg);
+  cfg.abi_version = kBerryAbiVersion;
+  // Match BerryAPI's DefaultConfigC(): modules, render and the client are on. The log level and
+  // capture flag stay at the library default.
+  cfg.auto_attach_modules = 1;
+  cfg.enable_render = 1;
+  cfg.enable_client = 1;
+  cfg.dev_mode = devMode ? 1 : 0;
+  cfg.script_directory = scriptDirectory.empty() ? nullptr : scriptDirectory.c_str();
+  cfg.script_anchor_key = anchorKey.empty() ? nullptr : anchorKey.c_str();
+  cfg.script_data_directory = dataDirectory.empty() ? nullptr : dataDirectory.c_str();
+  cfg.local_player_id = localPlayerId;
+  // Every pointer above is borrowed for this call; BerryAPI copies what it keeps.
+  g_injectWithConfig(&cfg);
   return Attached();
 }
 

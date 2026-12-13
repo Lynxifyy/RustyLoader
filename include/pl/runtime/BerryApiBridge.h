@@ -77,6 +77,15 @@ PL_EXPORT bool Available();
 PL_EXPORT std::string Version();
 
 /**
+ * @brief The last lines BerryAPI logged, joined by newlines.
+ *
+ * <p>Reads the library's own bounded ring (`Berry::Log::Recent`), which keeps the script-load
+ * failure line. Empty when the library is absent. Diagnostic only: the launcher writes it next to
+ * the script so a failed load names its reason.
+ */
+PL_EXPORT std::string RecentLog();
+
+/**
  * @brief Whether BerryAPI reports a live hook backend.
  *
  * <p>Resolved through `BERRY_IsAttached`. False when the library is absent or its own attach
@@ -93,6 +102,32 @@ PL_EXPORT bool Attached();
  * backend. Safe to call from the launcher's session start; a failure is reported, never fatal.
  */
 PL_EXPORT bool EnsureAttached();
+
+/**
+ * @brief Attaches BerryAPI with the script host configured, at most once per process.
+ *
+ * <p>This is the config entry point the launcher uses. It calls `BERRY_InjectWithConfig` with a
+ * `BerryConfigC` that carries the per-instance script and data directories, the Ed25519 publisher
+ * anchor and the dev-mode flag, so BerryAPI builds its client composition root and loads the script
+ * from {@code scriptDirectory}. The plain {@link EnsureAttached} remains the fallback for a library
+ * that predates the config ABI; that fallback starts the runtime but leaves scripts off.
+ *
+ * <p>All strings are borrowed for the duration of the call; BerryAPI copies what it keeps. An empty
+ * string is passed as null, which is BerryAPI's documented "not configured" value. Fail-closed: a
+ * missing library, a missing config symbol (falls back to `BERRY_Inject`) or a failed attach returns
+ * false and leaves {@link Attached} false.
+ *
+ * @param scriptDirectory directory containing the active script's `manifest.json`, or empty
+ * @param anchorKey       hex Ed25519 public key the manifest is verified against, or empty
+ * @param devMode         true skips the signature and source-hash checks (debug builds only)
+ * @param dataDirectory   root for the sandboxed `fs` store, or empty for in-memory only
+ * @param localPlayerId   the local player's runtime entity id, or 0 when not known
+ */
+PL_EXPORT bool EnsureAttachedWithConfig(const std::string &scriptDirectory,
+                                        const std::string &anchorKey,
+                                        bool devMode,
+                                        const std::string &dataDirectory,
+                                        std::uint64_t localPlayerId);
 
 /**
  * @brief The capability mask, built only from readings that succeeded.

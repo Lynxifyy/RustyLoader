@@ -9,6 +9,7 @@
 
 #include <jni.h>
 
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -20,6 +21,15 @@ namespace {
 
 jstring NewJString(JNIEnv *env, const std::string &value) {
   return env->NewStringUTF(value.c_str());
+}
+
+std::string JStringToUtf8(JNIEnv *env, jstring value) {
+  if (value == nullptr) return std::string();
+  const char *chars = env->GetStringUTFChars(value, nullptr);
+  if (chars == nullptr) return std::string();
+  std::string out(chars);
+  env->ReleaseStringUTFChars(value, chars);
+  return out;
 }
 
 } // namespace
@@ -46,9 +56,26 @@ Java_org_chimeramc_client_preloader_BerryApi_nativeEnsureAttached(JNIEnv *, jcla
   return pl::berry::EnsureAttached() ? JNI_TRUE : JNI_FALSE;
 }
 
+JNIEXPORT jboolean JNICALL
+Java_org_chimeramc_client_preloader_BerryApi_nativeEnsureAttachedWithConfig(
+    JNIEnv *env, jclass, jstring scriptDirectory, jstring anchorKey, jboolean devMode,
+    jstring dataDirectory, jlong localPlayerId) {
+  return pl::berry::EnsureAttachedWithConfig(
+             JStringToUtf8(env, scriptDirectory), JStringToUtf8(env, anchorKey),
+             devMode == JNI_TRUE, JStringToUtf8(env, dataDirectory),
+             static_cast<std::uint64_t>(localPlayerId))
+             ? JNI_TRUE
+             : JNI_FALSE;
+}
+
 JNIEXPORT jstring JNICALL
 Java_org_chimeramc_client_preloader_BerryApi_nativeVersion(JNIEnv *env, jclass) {
   return NewJString(env, pl::berry::Version());
+}
+
+JNIEXPORT jstring JNICALL
+Java_org_chimeramc_client_preloader_BerryApi_nativeRecentLog(JNIEnv *env, jclass) {
+  return NewJString(env, pl::berry::RecentLog());
 }
 
 /** The capability mask as a plain int, so the Java side maps bits without a shared enum. */
