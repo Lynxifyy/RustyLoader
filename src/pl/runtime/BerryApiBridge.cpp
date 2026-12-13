@@ -66,6 +66,21 @@ using RecentFn = std::vector<std::string> (*)(std::size_t);
 // The host tick/frame pump. Optional: a library built before the exports simply never ticks.
 using OnFrameFn = void (*)();
 using OnGameTickFn = void (*)(std::int64_t);
+// The live script-host state. BerryAPI's `BerryScriptStatusC` is mirrored here because the bridge
+// deliberately does not include BerryAPI's headers.
+struct ScriptStatusC {
+  std::uint32_t size;
+  std::uint32_t abi_version;
+  std::int32_t loaded;
+  std::int32_t suspended;
+  const char *name;
+  const char *version;
+  const char *last_error;
+  std::uint64_t ticks;
+  std::uint64_t frames;
+};
+using ScriptStatusFn = int (*)(ScriptStatusC *);
+using ScriptReloadFn = int (*)();
 
 std::atomic<bool> g_attempted{false};
 std::atomic<bool> g_loaded{false};
@@ -93,6 +108,8 @@ CosmeticAbiVersionFn g_cosmeticAbiVersion = nullptr;
 RecentFn g_recent = nullptr;
 OnFrameFn g_onFrame = nullptr;
 OnGameTickFn g_onGameTick = nullptr;
+ScriptStatusFn g_scriptStatus = nullptr;
+ScriptReloadFn g_scriptReload = nullptr;
 std::atomic<bool> g_seamBound{false};
 std::string g_loadError;
 
@@ -148,6 +165,8 @@ void LoadOnce() {
   // The host tick/frame pump. Optional, so a library without it still loads and attaches.
   g_onFrame = Resolve<OnFrameFn>(handle, "BERRY_OnFrame");
   g_onGameTick = Resolve<OnGameTickFn>(handle, "BERRY_OnGameTick");
+  g_scriptStatus = Resolve<ScriptStatusFn>(handle, "BERRY_ScriptStatus");
+  g_scriptReload = Resolve<ScriptReloadFn>(handle, "BERRY_ScriptReload");
 
   // The version string is the cheapest proof the ABI is the one we expect; without it the library
   // is not BerryAPI as this bridge understands it, so it is treated as absent.
@@ -278,6 +297,28 @@ void PumpFrame(double dtSeconds) {
     accumulator -= 0.05;
     g_onGameTick(++tick);
   }
+}
+
+ScriptState ScriptStatus() {
+  ScriptState state;
+  if (!g_loaded.load(std::memory_order_acquire) || g_scriptStatus == nullptr) return state;
+  ScriptStatusC status{};
+  status.size = sizeof(status);
+  status.abi_version = kBerryAbiVersion;
+  if (!g_scriptStatus(&status)) return state;
+  state.loaded = status.loaded != 0;
+  state.suspended = status.suspended != 0;
+  state.name = status.name != nullptr ? status.name : "";
+  state.version = status.version != nullptr ? status.version : "";
+  state.lastError = status.last_error != nullptr ? status.last_error : "";
+  state.ticks = status.ticks;
+  state.frames = status.frames;
+  return state;
+}
+
+bool ScriptReload() {
+  if (!g_loaded.load(std::memory_order_acquire) || g_scriptReload == nullptr) return false;
+  return g_scriptReload() != 0;
 }
 
 Capability Capabilities() {

@@ -141,6 +141,28 @@ PL_EXPORT bool EnsureAttachedWithConfig(const std::string &scriptDirectory,
 PL_EXPORT void PumpFrame(double dtSeconds);
 
 /**
+ * @brief The live script-host state, as reported by `BERRY_ScriptStatus`.
+ *
+ * <p>Every string is copied out of the library before this returns: the library's pointers are
+ * borrowed only until its next tick.
+ */
+struct ScriptState {
+  bool loaded = false;
+  bool suspended = false;
+  std::string name;
+  std::string version;
+  std::string lastError;
+  std::uint64_t ticks = 0;
+  std::uint64_t frames = 0;
+};
+
+/** @brief Reads the live host state; all-empty/false when the library or the symbol is absent. */
+PL_EXPORT ScriptState ScriptStatus();
+
+/** @brief Runs one pending reload check; true when a new revision was accepted. */
+PL_EXPORT bool ScriptReload();
+
+/**
  * @brief The capability mask, built only from readings that succeeded.
  *
  * <p>`LibraryLoaded` is set once the ABI resolves; `Attached` mirrors {@link Attached}. `WorldFeed`

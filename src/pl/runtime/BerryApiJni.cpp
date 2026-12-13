@@ -84,6 +84,34 @@ Java_org_chimeramc_client_preloader_BerryApi_nativePumpFrame(JNIEnv *, jclass, j
   pl::berry::PumpFrame(dtSeconds);
 }
 
+/** The live script-host state as `key=value` lines, so Java parses without a shared struct. */
+JNIEXPORT jstring JNICALL
+Java_org_chimeramc_client_preloader_BerryApi_nativeScriptStatus(JNIEnv *env, jclass) {
+  const pl::berry::ScriptState state = pl::berry::ScriptStatus();
+  std::string out;
+  out += "loaded=";
+  out += state.loaded ? "1" : "0";
+  out += "\nsuspended=";
+  out += state.suspended ? "1" : "0";
+  out += "\nname=";
+  out += state.name;
+  out += "\nversion=";
+  out += state.version;
+  out += "\nerror=";
+  out += state.lastError;
+  out += "\nticks=";
+  out += std::to_string(state.ticks);
+  out += "\nframes=";
+  out += std::to_string(state.frames);
+  return NewJString(env, out);
+}
+
+/** Runs one pending reload check; true when a new revision was accepted. */
+JNIEXPORT jboolean JNICALL
+Java_org_chimeramc_client_preloader_BerryApi_nativeScriptReload(JNIEnv *, jclass) {
+  return pl::berry::ScriptReload() ? JNI_TRUE : JNI_FALSE;
+}
+
 /** The capability mask as a plain int, so the Java side maps bits without a shared enum. */
 JNIEXPORT jint JNICALL
 Java_org_chimeramc_client_preloader_BerryApi_nativeCapabilities(JNIEnv *, jclass) {
