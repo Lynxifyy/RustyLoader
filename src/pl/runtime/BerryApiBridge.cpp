@@ -63,6 +63,9 @@ using CosmeticAbiVersionFn = std::uint32_t (*)();
 // Berry::Log::Recent(size_t) -> std::vector<std::string>, a C++ symbol (mangled). Optional: a
 // library without it still loads; the diagnostic then reports nothing.
 using RecentFn = std::vector<std::string> (*)(std::size_t);
+// The host tick/frame pump. Optional: a library built before the exports simply never ticks.
+using OnFrameFn = void (*)();
+using OnGameTickFn = void (*)(std::int64_t);
 
 std::atomic<bool> g_attempted{false};
 std::atomic<bool> g_loaded{false};
@@ -88,6 +91,8 @@ GetCosmeticApiFn g_getCosmeticApi = nullptr;
 CosmeticStructSizeFn g_cosmeticStructSize = nullptr;
 CosmeticAbiVersionFn g_cosmeticAbiVersion = nullptr;
 RecentFn g_recent = nullptr;
+OnFrameFn g_onFrame = nullptr;
+OnGameTickFn g_onGameTick = nullptr;
 std::atomic<bool> g_seamBound{false};
 std::string g_loadError;
 
@@ -140,6 +145,9 @@ void LoadOnce() {
   g_cosmeticAbiVersion = Resolve<CosmeticAbiVersionFn>(handle, "BERRY_CosmeticAbiVersion");
   // Diagnostic only; the mangled name is stable for `static std::vector<std::string> Recent(size_t)`.
   g_recent = Resolve<RecentFn>(handle, "_ZN5Berry3Log6RecentEm");
+  // The host tick/frame pump. Optional, so a library without it still loads and attaches.
+  g_onFrame = Resolve<OnFrameFn>(handle, "BERRY_OnFrame");
+  g_onGameTick = Resolve<OnGameTickFn>(handle, "BERRY_OnGameTick");
 
   // The version string is the cheapest proof the ABI is the one we expect; without it the library
   // is not BerryAPI as this bridge understands it, so it is treated as absent.
@@ -254,6 +262,22 @@ bool EnsureAttachedWithConfig(const std::string &scriptDirectory,
   // Every pointer above is borrowed for this call; BerryAPI copies what it keeps.
   g_injectWithConfig(&cfg);
   return Attached();
+}
+
+void PumpFrame(double dtSeconds) {
+  if (!g_loaded.load(std::memory_order_acquire) || g_onFrame == nullptr) return;
+  g_onFrame();
+  if (g_onGameTick == nullptr) return;
+  // The engine's tick is 20 Hz; the frame pump is faster. A capped accumulator keeps a stall from
+  // replaying seconds of ticks at once.
+  static double accumulator = 0.0;
+  static std::int64_t tick = 0;
+  if (dtSeconds > 0.0) accumulator += dtSeconds;
+  if (accumulator > 0.25) accumulator = 0.25;
+  while (accumulator >= 0.05) {
+    accumulator -= 0.05;
+    g_onGameTick(++tick);
+  }
 }
 
 Capability Capabilities() {

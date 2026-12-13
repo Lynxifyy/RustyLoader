@@ -78,6 +78,12 @@ Java_org_chimeramc_client_preloader_BerryApi_nativeRecentLog(JNIEnv *env, jclass
   return NewJString(env, pl::berry::RecentLog());
 }
 
+/** Pumps BerryAPI's frame and 20 Hz tick from the game's frame pump. */
+JNIEXPORT void JNICALL
+Java_org_chimeramc_client_preloader_BerryApi_nativePumpFrame(JNIEnv *, jclass, jdouble dtSeconds) {
+  pl::berry::PumpFrame(dtSeconds);
+}
+
 /** The capability mask as a plain int, so the Java side maps bits without a shared enum. */
 JNIEXPORT jint JNICALL
 Java_org_chimeramc_client_preloader_BerryApi_nativeCapabilities(JNIEnv *, jclass) {

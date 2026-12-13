@@ -130,6 +130,17 @@ PL_EXPORT bool EnsureAttachedWithConfig(const std::string &scriptDirectory,
                                         std::uint64_t localPlayerId);
 
 /**
+ * @brief Drives BerryAPI's frame and 20 Hz tick from the game's frame pump.
+ *
+ * <p>The library installs no tick or frame hook of its own, so the host calls these on the thread
+ * that already runs the game's tick and render frame. Safe before attach: a no-op until the
+ * symbols resolve. The tick accumulator is capped, so a stall never fast-forwards the script host.
+ *
+ * @param dtSeconds seconds since the previous frame; a non-positive value only pumps the frame
+ */
+PL_EXPORT void PumpFrame(double dtSeconds);
+
+/**
  * @brief The capability mask, built only from readings that succeeded.
  *
  * <p>`LibraryLoaded` is set once the ABI resolves; `Attached` mirrors {@link Attached}. `WorldFeed`
