@@ -141,6 +141,14 @@ PL_EXPORT bool EnsureAttachedWithConfig(const std::string &scriptDirectory,
 PL_EXPORT void PumpFrame(double dtSeconds);
 
 /**
+ * @brief Presents the overlay batch BerryAPI deferred, on the calling thread.
+ *
+ * Must be called from the game's present boundary (eglSwapBuffers), where the
+ * GL context is current. A no-op until the runtime is loaded.
+ */
+PL_EXPORT void PresentPending();
+
+/**
  * @brief The live script-host state, as reported by `BERRY_ScriptStatus`.
  *
  * <p>Every string is copied out of the library before this returns: the library's pointers are

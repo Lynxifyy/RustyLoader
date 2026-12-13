@@ -6,6 +6,7 @@
 
 #include "pl/render/PresentFrameEffect.hpp"
 #include "pl/runtime/OptifineMode.h"
+#include "pl/runtime/BerryApiBridge.h"
 
 #if !defined(__aarch64__)
 #error "RegisterAwareHook is only implemented for AArch64; the rustyloader builds arm64-v8a only."
@@ -78,6 +79,9 @@ void *pl_runtime_passthrough_swapBuffers_record() {
   // Run the present-frame effects (frame generation / motion blur) here, before the real swap: the
   // back buffer still holds the frame the engine just drew, which is what they blend. This is a
   // no-op unless a module is enabled and the seam installed, and it fails closed inside.
+  // BerryAPI's overlay batch is built on the tick thread (no GL context) and
+  // presented here, on the render thread, before the real swap.
+  pl::berry::PresentPending();
   pl::render::OnPresentBoundary();
   return reinterpret_cast<void *>(pl_runtime_passthrough_ctx_swapBuffers.original);
 }
