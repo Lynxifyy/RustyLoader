@@ -130,6 +130,21 @@ PL_EXPORT bool EnsureAttachedWithConfig(const std::string &scriptDirectory,
                                         std::uint64_t localPlayerId);
 
 /**
+ * @brief Installs this embedder's input injector into BerryAPI, at most once per process.
+ *
+ * <p>BerryAPI routes a script's {@code intent.request("use_input")} through an injector the
+ * embedder installs; while none is installed the binding fails closed. The injector here hands the
+ * press to {@code org.chimeramc.client.core.berry.BerryInputBridge}, which posts a real
+ * {@code MotionEvent} to the game's dispatcher on the main thread. Nothing reaches into game memory,
+ * so the server sees an ordinary throw.
+ *
+ * <p>Called automatically after a successful attach. Returns false when the library has no such
+ * entry point (an older build) or refused the install, in which case a script sees the feature as
+ * unavailable rather than a press that vanished. Idempotent and safe from any thread.
+ */
+PL_EXPORT bool InstallInputInjector();
+
+/**
  * @brief Drives BerryAPI's frame and 20 Hz tick from the game's frame pump.
  *
  * <p>The library installs no tick or frame hook of its own, so the host calls these on the thread

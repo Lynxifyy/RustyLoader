@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "pl/runtime/BerrySeamProvider.hpp"
+#include "pl/runtime/InputInjection.h"
 
 // The local-player reading the seam provider marshals. Declared in GameLocalPlayer.h; forward
 // declared here so this bridge does not pull the whole runtime in.
@@ -82,6 +83,10 @@ struct ScriptStatusC {
 };
 using ScriptStatusFn = int (*)(ScriptStatusC *);
 using ScriptReloadFn = int (*)();
+// The input-injection seam (BerryAPI ABI v9). Optional: without it a script's
+// `intent.request` fails closed, which is the honest answer for a host that cannot inject.
+using InputInjectFn = std::int32_t (*)(const char *, std::int32_t, void *);
+using SetInputInjectorFn = std::int32_t (*)(InputInjectFn, void *);
 
 std::atomic<bool> g_attempted{false};
 std::atomic<bool> g_loaded{false};
@@ -112,6 +117,8 @@ PresentPendingFn g_presentPending = nullptr;
 OnGameTickFn g_onGameTick = nullptr;
 ScriptStatusFn g_scriptStatus = nullptr;
 ScriptReloadFn g_scriptReload = nullptr;
+SetInputInjectorFn g_setInputInjector = nullptr;
+std::atomic<bool> g_injectorInstalled{false};
 std::atomic<bool> g_seamBound{false};
 std::string g_loadError;
 
@@ -170,6 +177,7 @@ void LoadOnce() {
   g_onGameTick = Resolve<OnGameTickFn>(handle, "BERRY_OnGameTick");
   g_scriptStatus = Resolve<ScriptStatusFn>(handle, "BERRY_ScriptStatus");
   g_scriptReload = Resolve<ScriptReloadFn>(handle, "BERRY_ScriptReload");
+  g_setInputInjector = Resolve<SetInputInjectorFn>(handle, "BERRY_SetInputInjector");
 
   // The version string is the cheapest proof the ABI is the one we expect; without it the library
   // is not BerryAPI as this bridge understands it, so it is treated as absent.
@@ -244,7 +252,9 @@ bool EnsureAttached() {
   // BerryAPI checks its own hook backend and returns false when it has none; a false here is a
   // reported failure, not a crash, so the caller can grey the dependent features.
   g_inject();
-  return Attached();
+  const bool attached = Attached();
+  if (attached) InstallInputInjector();
+  return attached;
 }
 
 bool EnsureAttachedWithConfig(const std::string &scriptDirectory,
@@ -259,10 +269,15 @@ bool EnsureAttachedWithConfig(const std::string &scriptDirectory,
   if (g_injectWithConfig == nullptr) {
     // An older library has no config entry point. Start the runtime through the default inject so
     // overlays and replay still work; scripts stay off because that config has no script directory.
-    if (Attached()) return true;
+    if (Attached()) {
+      InstallInputInjector();
+      return true;
+    }
     if (g_inject == nullptr) return false;
     g_inject();
-    return Attached();
+    const bool attached = Attached();
+    if (attached) InstallInputInjector();
+    return attached;
   }
   // The ELF constructor auto-attaches with defaults, and Engine::Attach() returns early once
   // attached, so a configured bootstrap only takes effect after a detach. This runs on the first
@@ -283,7 +298,35 @@ bool EnsureAttachedWithConfig(const std::string &scriptDirectory,
   cfg.local_player_id = localPlayerId;
   // Every pointer above is borrowed for this call; BerryAPI copies what it keeps.
   g_injectWithConfig(&cfg);
-  return Attached();
+  const bool attached = Attached();
+  if (attached) InstallInputInjector();
+  return attached;
+}
+
+namespace {
+
+/**
+ * @brief BerryAPI's injector contract.
+ *
+ * <p>Runs on the script worker, so it must hand the press to the game's input path rather than
+ * touch game state. The Java sink does exactly that: it posts a real MotionEvent to the main
+ * thread. 1 means the sink took the press; 0 makes the library report the request as not
+ * delivered, so a script sees the feature as unavailable instead of a press that vanished.
+ */
+std::int32_t OnInputInject(const char *action, std::int32_t arg, void *) {
+  return DeliverUseInput(action, arg);
+}
+
+} // namespace
+
+bool InstallInputInjector() {
+  // The library keeps the injector in its own global, so installing twice is harmless but the
+  // call is not free; the flag makes a repeat a load and a branch.
+  if (g_injectorInstalled.load(std::memory_order_acquire)) return true;
+  if (!EnsureLoaded() || g_setInputInjector == nullptr) return false;
+  if (g_setInputInjector(OnInputInject, nullptr) == 0) return false;
+  g_injectorInstalled.store(true, std::memory_order_release);
+  return true;
 }
 
 void PresentPending() {

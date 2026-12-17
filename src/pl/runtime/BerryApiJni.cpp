@@ -16,6 +16,7 @@
 #include <string>
 
 #include "pl/runtime/BerryApiBridge.h"
+#include "pl/runtime/InputInjection.h"
 
 namespace {
 
@@ -51,21 +52,46 @@ Java_org_chimeramc_client_preloader_BerryApi_nativeIsAttached(JNIEnv *, jclass) 
   return pl::berry::Attached() ? JNI_TRUE : JNI_FALSE;
 }
 
+namespace {
+
+/**
+ * @brief Caches the injector's Java sink, then installs the injector.
+ *
+ * <p>Runs on a Java thread (these entry points are called from `BerryApi`), which is the only place
+ * `FindClass` resolves against the app's class loader; a thread this code attached itself would
+ * search the system loader and find nothing. A missing class is not fatal: the injector then
+ * reports every press as not delivered, which is the honest answer.
+ */
+void BindInputSink(JNIEnv *env) {
+  if (env == nullptr) return;
+  jclass sink = env->FindClass("org/chimeramc/client/core/berry/BerryInputBridge");
+  if (sink == nullptr) {
+    env->ExceptionClear();
+    return;
+  }
+  pl::berry::SetInputSink(env, sink);
+  env->DeleteLocalRef(sink);
+  pl::berry::InstallInputInjector();
+}
+
+} // namespace
+
 JNIEXPORT jboolean JNICALL
-Java_org_chimeramc_client_preloader_BerryApi_nativeEnsureAttached(JNIEnv *, jclass) {
-  return pl::berry::EnsureAttached() ? JNI_TRUE : JNI_FALSE;
+Java_org_chimeramc_client_preloader_BerryApi_nativeEnsureAttached(JNIEnv *env, jclass) {
+  const bool attached = pl::berry::EnsureAttached();
+  if (attached) BindInputSink(env);
+  return attached ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jboolean JNICALL
 Java_org_chimeramc_client_preloader_BerryApi_nativeEnsureAttachedWithConfig(
     JNIEnv *env, jclass, jstring scriptDirectory, jstring anchorKey, jboolean devMode,
     jstring dataDirectory, jlong localPlayerId) {
-  return pl::berry::EnsureAttachedWithConfig(
-             JStringToUtf8(env, scriptDirectory), JStringToUtf8(env, anchorKey),
-             devMode == JNI_TRUE, JStringToUtf8(env, dataDirectory),
-             static_cast<std::uint64_t>(localPlayerId))
-             ? JNI_TRUE
-             : JNI_FALSE;
+  const bool attached = pl::berry::EnsureAttachedWithConfig(
+      JStringToUtf8(env, scriptDirectory), JStringToUtf8(env, anchorKey), devMode == JNI_TRUE,
+      JStringToUtf8(env, dataDirectory), static_cast<std::uint64_t>(localPlayerId));
+  if (attached) BindInputSink(env);
+  return attached ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jstring JNICALL
@@ -475,7 +501,7 @@ Java_org_chimeramc_client_preloader_BerryApi_nativeGovernorSetCeiling(JNIEnv *, 
 // The launcher's cosmetics screen drives BerryAPI's own cosmetics system through these: the
 // catalog, the local loadout, the wardrobe presets, the remote-render gate and the service
 // counters. A missing library or a missing ABI answers the fail-closed default, so the screen shows
-// "not available" rather than crashing. The player-model hook is installed by the rustyloader itself
+// "not available" rather than crashing. The player-model hook is installed by the sweetloader itself
 // (see CosmeticHook.cpp) once the game's player-render target is resolved; these JNI entries only
 // expose its state, so Java never has to own a raw game pointer.
 

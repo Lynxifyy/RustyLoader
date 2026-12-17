@@ -127,6 +127,7 @@ set(RUSTYLOADER_SOURCES
         src/pl/runtime/ModMenuBridge.cpp
         src/pl/runtime/BerryApiBridge.cpp
         src/pl/runtime/BerryApiJni.cpp
+        src/pl/runtime/InputInjection.cpp
         src/pl/engine/UniverseBridge.cpp
         src/pl/engine/UniverseHostTable.cpp
 )
