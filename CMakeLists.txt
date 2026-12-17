@@ -75,6 +75,20 @@ set(RUSTYLOADER_SOURCES
         src/pl/menu/MenuFilter.cpp
         src/pl/menu/MenuHost.cpp
         src/pl/menu/MenuJni.cpp
+        src/pl/replay/ReplayArchive.cpp
+        src/pl/replay/ReplayRecorder.cpp
+        src/pl/replay/ReplayPacketTable.cpp
+        src/pl/replay/PacketSeam.cpp
+        src/pl/replay/PacketSeamDevice.cpp
+        src/pl/replay/PacketCodec.cpp
+        src/pl/replay/PacketCapture.cpp
+        src/pl/replay/PacketCaptureHook.cpp
+        src/pl/replay/ReplayController.cpp
+        src/pl/replay/ReplayConfig.cpp
+        src/pl/replay/ReplaySession.cpp
+        src/pl/replay/ReplayRuntime.cpp
+        src/pl/replay/ReplayCommand.cpp
+        src/pl/replay/ReplayCommandHook.cpp
         src/pl/hooks/DobbyHookManager.cpp
         src/pl/runtime/FeatureAvailability.cpp
         src/pl/runtime/GameHookRules.cpp

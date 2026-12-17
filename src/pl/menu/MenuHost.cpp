@@ -425,7 +425,14 @@ void SetOpen(bool open) {
   if (!open) {
     g_touchActive = false;
     g_touchDragging = false;
+    return;
   }
+  // Every open starts centred. A drag is a per-session convenience, and carrying one over from a
+  // previous open left the panel where the last finger had pushed it, which reads as "the menu
+  // opens somewhere other than the middle". The Settings tab still has "Centre the panel" for a
+  // deliberate move.
+  g_state.dragOffsetX = 0.0f;
+  g_state.dragOffsetY = 0.0f;
 }
 
 void SetCatalogue(std::vector<MenuModuleRow> modules, std::string emptyReason) {

@@ -24,6 +24,13 @@ struct GameHookSignatures {
    * is what SwapCapeImage needs. Empty when the build has no verified pattern.
    */
   std::string imageLoaderSig;
+  /**
+   * `LoopbackPacketSender::sendToServer(Packet&)`, resolved by byte signature (the class exports no
+   * symbol). The replay command hook detours it to swallow a `/replay` CommandRequest before the
+   * server ever sees it. Empty when the build has no verified pattern, which the hook reports as
+   * "/replay is unavailable" instead of installing a detour on a guess.
+   */
+  std::string sendToServerSig;
 };
 
 void ConfigureGameHookRules(std::string rulesPath, std::string minecraftVersion);
@@ -60,12 +67,23 @@ bool MatchesConfiguredVersion(const std::string &minVersion,
  * @brief Reports whether signature rules have actually been delivered to this process.
  *
  * The launcher configures the rules before the hooks are installed. If that call was lost —
- * the rustyloader library was not loaded yet, a stale build, or a different process — the rules
+ * the sweetloader library was not loaded yet, a stale build, or a different process — the rules
  * path is empty and there is no verified target to hook. Installing a detour against an
  * unresolved address is what faults on the render thread, so hook installation refuses to run
  * when this returns false and the session launches vanilla instead.
  */
 bool GameHookRulesConfigured();
+
+/**
+ * @brief Reports whether a signature rule matched the running Minecraft version.
+ *
+ * {@link GameHookRulesConfigured} only says the launcher handed over a path. A build with no
+ * matching rule (a new game update, or a version the rule set predates) resolves nothing, so a
+ * feature that hooks a fixed slot must stay off instead of installing against a guessed address.
+ * Call {@link LoadConfiguredGameHookSignatures} first when the answer is needed before the lazy
+ * parse has run.
+ */
+bool GameHookRulesMatchedVersion();
 
 /**
  * @brief Diagnostics: whether the rules have been loaded at least once this session.

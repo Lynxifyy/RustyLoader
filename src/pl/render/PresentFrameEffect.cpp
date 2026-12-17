@@ -27,6 +27,7 @@
 #include "pl/render/PresentFrameEffect.hpp"
 
 #include <atomic>
+#include <algorithm>
 #include <cstdint>
 
 #include "pl/Logger.hpp"
@@ -130,6 +131,11 @@ int g_posAttrib = -1;
 std::atomic<int> g_lastWidth{0};
 std::atomic<int> g_lastHeight{0};
 
+// The largest rect this process has drawn to, i.e. the screen. The menu centres on it rather than
+// on whatever sub-viewport the engine happened to leave set at present time.
+int g_menuSurfaceWidth = 0;
+int g_menuSurfaceHeight = 0;
+
 using GlGetIntegervFn = void (*)(std::uint32_t, std::int32_t *);
 using GlGetBooleanvFn = void (*)(std::uint32_t, std::uint8_t *);
 
@@ -137,6 +143,9 @@ template <typename Fn>
 Fn As(const void *p) {
   return reinterpret_cast<Fn>(const_cast<void *>(p));
 }
+
+using GlViewportFn = void (*)(std::int32_t, std::int32_t, std::int32_t, std::int32_t);
+using GlDisableFn = void (*)(std::uint32_t);
 
 // A copy of the GL state the composite changes, so it can be restored afterwards.
 struct SavedState {
@@ -434,7 +443,21 @@ void OnPresentBoundary() {
       if (menuGles.GetIntegerv != nullptr) {
         As<GlGetIntegervFn>(menuGles.GetIntegerv)(GL_VIEWPORT, menuViewport);
       }
-      pl::menu::Frame(static_cast<float>(menuViewport[2]), static_cast<float>(menuViewport[3]));
+      // The engine's viewport at present time is not always the whole screen: a UI or world pass
+      // can leave an inset or a scaled rect set. Centring the panel in that rect put it off the
+      // middle of the display, which is what "the menu opens somewhere else" was. The surface is
+      // the largest rect this process has ever drawn to, which is the screen, so the menu frame
+      // draws there and the saved viewport is put back afterwards.
+      const int surfaceW = std::max(g_menuSurfaceWidth, menuViewport[2]);
+      const int surfaceH = std::max(g_menuSurfaceHeight, menuViewport[3]);
+      g_menuSurfaceWidth = surfaceW;
+      g_menuSurfaceHeight = surfaceH;
+      if (surfaceW > 0 && surfaceH > 0 && menuGles.Viewport != nullptr) {
+        As<GlViewportFn>(menuGles.Viewport)(0, 0, surfaceW, surfaceH);
+        // A scissor left over from the engine pass would clip the panel to that pass's rect.
+        if (menuGles.Disable != nullptr) As<GlDisableFn>(menuGles.Disable)(GL_SCISSOR_TEST);
+        pl::menu::Frame(static_cast<float>(surfaceW), static_cast<float>(surfaceH));
+      }
       RestoreState(menuGles, menuSaved);
     }
   }

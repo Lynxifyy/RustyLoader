@@ -240,6 +240,46 @@ uintptr_t resolveVtableFunction(std::string_view typeInfoName, size_t slot,
   return resolved;
 }
 
+uintptr_t resolveVtable(std::string_view typeInfoName, std::string_view moduleName) {
+  if (typeInfoName.empty() || moduleName.empty()) {
+    return 0;
+  }
+  const std::string_view normalizedName = normalizeTypeInfoName(typeInfoName);
+  if (normalizedName.empty()) {
+    return 0;
+  }
+
+  ensureGlossInitialized();
+
+  size_t rodataSize = 0;
+  const uintptr_t rodata = GlossGetLibSection(moduleName.data(), ".rodata", &rodataSize);
+  if (!rodata || rodataSize == 0) {
+    return 0;
+  }
+  const std::string name(normalizedName);
+  const uintptr_t typeName = findBytes(rodata, rodataSize, name.c_str(), name.size() + 1);
+  if (!typeName) {
+    return 0;
+  }
+
+  size_t dataRelRoSize = 0;
+  const uintptr_t dataRelRo =
+      GlossGetLibSection(moduleName.data(), ".data.rel.ro", &dataRelRoSize);
+  if (!dataRelRo || dataRelRoSize == 0) {
+    return 0;
+  }
+  const uintptr_t typeInfo = findTypeInfo(dataRelRo, dataRelRoSize, typeName);
+  if (!typeInfo) {
+    return 0;
+  }
+
+  const size_t offset = findPrimaryVtableOffset(dataRelRo, dataRelRoSize, typeInfo);
+  if (offset == 0) {
+    return 0;
+  }
+  return dataRelRo + offset + sizeof(uintptr_t);
+}
+
 namespace {
 
 // A function's prologue: `stp x29, x30, [sp, #-imm]!` (SM32 / pre-index writeback). The low 16

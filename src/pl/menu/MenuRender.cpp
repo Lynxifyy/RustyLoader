@@ -20,6 +20,8 @@
 
 #include "imgui.h"
 
+#include "pl/replay/ReplayRuntime.hpp"
+
 namespace pl::menu {
 namespace {
 
@@ -121,14 +123,7 @@ void Header(ImVec2 o, MenuState &s, const MenuActions &actions) {
   int selected = current;
   if (ui::TabBar("tabs", labels, icons, static_cast<int>(tabs.size()), &selected, tabWidth,
                  replayIndex)) {
-    const MenuTab next = tabs[static_cast<std::size_t>(selected)];
-    if (next == MenuTab::Replay) {
-      // The replay engine is unfinished; the tab stays reachable only as a notice.
-      s.toastTimer = 3.0f;
-      s.toast = "The replay engine is being finished so you cannot enter here yet";
-    } else {
-      s.tab = next;
-    }
+    s.tab = tabs[static_cast<std::size_t>(selected)];
   }
   At(o, kSize.x - 52, 16);
   static const Icon closeIcon = Icon::Close;
@@ -550,36 +545,120 @@ void ModsTab(ImVec2 o, ImVec2 display, MenuState &s, const MenuActions &actions)
 }
 
 // ---- Replay -----------------------------------------------------------------------------------
+std::string HumanSize(std::uint64_t bytes) {
+  char text[32];
+  if (bytes >= 1024ull * 1024ull) {
+    std::snprintf(text, sizeof(text), "%.1f MB", static_cast<double>(bytes) / (1024.0 * 1024.0));
+  } else if (bytes >= 1024ull) {
+    std::snprintf(text, sizeof(text), "%.1f kB", static_cast<double>(bytes) / 1024.0);
+  } else {
+    std::snprintf(text, sizeof(text), "%llu B", static_cast<unsigned long long>(bytes));
+  }
+  return text;
+}
+
+/**
+ * The recorder's own state, read once per frame. The tab owns no recording state: the recorder
+ * lives in the game process for the whole session, so a value cached here would be a copy that
+ * could disagree with the file being written.
+ */
+void RefreshReplay(MenuState &s) {
+  const auto status = pl::replay::ReadReplayRuntimeStatus();
+  s.replayRecording = status.state == "recording";
+  s.replayState = status.state;
+  s.replayDirectory = status.directory;
+  s.replayPackets = status.accepted;
+  s.replayBytes = status.bytes;
+  if (status.state == "failed") {
+    s.replayDetail = status.lastError.empty() ? "the recorder reported a failure" : status.lastError;
+  } else if (!status.lastFile.empty()) {
+    s.replayDetail = status.lastFile;
+  } else if (!status.configured) {
+    s.replayDetail = "The launcher did not leave a recording note for this launch";
+  } else {
+    s.replayDetail.clear();
+  }
+  // A command's answer arrives on the pump thread, so it is shown once as a toast rather than
+  // polled into a label that would look like state.
+  if (status.replySeq != s.replayReplySeq) {
+    s.replayReplySeq = status.replySeq;
+    if (!status.reply.empty()) {
+      s.toast = status.reply;
+      s.toastTimer = 4.0f;
+    }
+  }
+  s.replayListRefresh -= ImGui::GetIO().DeltaTime;
+  if (s.replayListRefresh <= 0.0f) {
+    s.replayRows = pl::replay::ListReplayRecordings();
+    s.replayListRefresh = 1.5f;
+  }
+}
+
 void ReplayTab(ImVec2 o, MenuState &s) {
+  RefreshReplay(s);
+
   const ImVec2 l{o.x + 28, o.y + 84};
   const float lw = 600;
   ui::Glass(l, {l.x + lw, o.y + kSize.y - 28}, 16, false);
   const ImVec2 r{l.x + lw + 24, l.y};
   ui::Glass(r, {o.x + kSize.x - 28, o.y + kSize.y - 28}, 16, false);
+
   Title(l, 22, 30, "Recordings");
-  ImGui::SetCursorScreenPos({l.x + lw - 178, l.y + 14});
-  ui::PrimaryButton("rec", "Start recording", {160, 32}, Tone::Red);
-  ui::TextAt({l.x + 22, l.y + 120}, theme::GetFonts().body, theme::colour::Text2(),
-             "Recordings appear here once capture is wired to the engine.");
+  ImGui::SetCursorScreenPos({l.x + lw - 198, l.y + 14});
+  const bool pressed = ui::PrimaryButton("rec", s.replayRecording ? "Stop recording" : "Start recording",
+                                         {180, 32}, s.replayRecording ? Tone::Red : Tone::Green);
+  if (pressed) {
+    // The recorder is driven by the same path a chat command uses, so the two cannot disagree
+    // about what "start" means.
+    pl::replay::RunReplayCommand(s.replayRecording ? "/replay stop" : "/replay start");
+    s.replayListRefresh = 0.0f;
+  }
+
+  const ImVec2 listPos{l.x + 14, l.y + 62};
+  const ImVec2 listSize{lw - 28, o.y + kSize.y - 28 - listPos.y - 14};
+  ImGui::SetCursorScreenPos(listPos);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 8));
+  ImGui::BeginChild("##recordings", listSize, false, ImGuiWindowFlags_NoBackground);
+  if (s.replayRows.empty()) {
+    ui::TextAt({listPos.x + 8, listPos.y + 8}, theme::GetFonts().body, theme::colour::Text2(),
+               s.replayDirectory.empty()
+                   ? "No recordings folder was configured for this launch."
+                   : "No recordings yet. Start one, play, then stop it.");
+  }
+  for (const std::string &row : s.replayRows) {
+    ImGui::PushID(row.c_str());
+    ui::TextAt({listPos.x + 10, ImGui::GetCursorScreenPos().y + 6}, theme::GetFonts().bodyMedium,
+               theme::colour::Text(), row.c_str());
+    ImGui::Dummy({listSize.x - 20, 30});
+    ImGui::PopID();
+  }
+  ImGui::EndChild();
+  ImGui::PopStyleVar();
+
   const float rw = o.x + kSize.x - 28 - r.x - 44;
-  Title(r, 22, 30, "Recording");
-  ui::TextAt({r.x + 22, r.y + 76}, theme::GetFonts().body, theme::colour::Text(),
-             "Record automatically");
-  ImGui::SetCursorScreenPos({r.x + 22 + rw - 40, r.y + 65});
-  ui::Toggle("auto", &s.autoRecord);
-  ui::TextAt({r.x + 22, r.y + 126}, theme::GetFonts().body, theme::colour::Text(), "Buffer length");
-  ImGui::SetCursorScreenPos({r.x + 22, r.y + 142});
-  ImGui::PushItemWidth(rw);
-  ui::Slider("buf", &s.buffer, 0, 1, rw);
-  ImGui::PopItemWidth();
-  ui::TextAt({r.x + 22, r.y + 204}, theme::GetFonts().body, theme::colour::Text(), "Quality");
-  ImGui::SetCursorScreenPos({r.x + 22 + rw - 150, r.y + 186});
-  static const char *q[] = {"Low", "High", "Ultra"};
-  ui::Dropdown("q", q, 3, &s.quality, 150);
-  ui::TextAt({r.x + 22, r.y + 254}, theme::GetFonts().body, theme::colour::Text(), "Hotkey");
-  ImGui::SetCursorScreenPos({r.x + 22 + rw - 150, r.y + 236});
-  ImGui::SetNextItemWidth(150);
-  ImGui::InputText("##rk", s.replayKey, sizeof s.replayKey);
+  Title(r, 22, 30, "This session");
+  const char *state = s.replayState.empty() ? "idle" : s.replayState.c_str();
+  ui::TextAt({r.x + 22, r.y + 76}, theme::GetFonts().body, theme::colour::Text2(), "State");
+  ui::TextAt({r.x + 22, r.y + 94}, theme::GetFonts().bodyMedium,
+             s.replayRecording ? theme::colour::Red() : theme::colour::Text(), state);
+  ui::TextAt({r.x + 22, r.y + 136}, theme::GetFonts().body, theme::colour::Text2(), "Captured");
+  const std::string captured = std::to_string(s.replayPackets) + " packets, " +
+                               HumanSize(s.replayBytes);
+  ui::TextAt({r.x + 22, r.y + 154}, theme::GetFonts().bodyMedium, theme::colour::Text(),
+             captured.c_str());
+  ui::TextAt({r.x + 22, r.y + 196}, theme::GetFonts().body, theme::colour::Text2(), "Last file");
+  ui::TextAt({r.x + 22, r.y + 214}, theme::GetFonts().body, theme::colour::Text3(),
+             s.replayDetail.empty() ? "None" : s.replayDetail.c_str());
+  ui::TextAt({r.x + 22, r.y + 262}, theme::GetFonts().body, theme::colour::Text2(), "Folder");
+  ui::TextAt({r.x + 22, r.y + 280}, theme::GetFonts().body, theme::colour::Text3(),
+             s.replayDirectory.empty() ? "Not configured" : s.replayDirectory.c_str());
+  ImGui::SetCursorScreenPos({r.x + 22, r.y + 320});
+  ImGui::PushTextWrapPos(r.x + 22 + rw);
+  ImGui::PushStyleColor(ImGuiCol_Text, theme::colour::Text3());
+  ImGui::TextUnformatted("Type /replay start or /replay stop in chat; the command never reaches "
+                         "the server. Auto-record on join is a launcher setting.");
+  ImGui::PopStyleColor();
+  ImGui::PopTextWrapPos();
 }
 
 // ---- Cosmetics --------------------------------------------------------------------------------
@@ -945,8 +1024,10 @@ void RenderMenu(MenuState &s, const MenuActions &actions, ImVec2 display) {
                    ImGuiWindowFlags_NoScrollWithMouse);
   // The panel is free-floating: the player can drag it by its header, and the offset is clamped so
   // the whole panel stays reachable on the display.
-  const float baseX = (display.x - kSize.x) * 0.5f;
-  const float baseY = (display.y - kSize.y) * 0.5f;
+  // Never negative: a display smaller than the panel would otherwise place it off the top-left
+  // corner, where the header (and its close button) is unreachable.
+  const float baseX = std::max(0.0f, (display.x - kSize.x) * 0.5f);
+  const float baseY = std::max(0.0f, (display.y - kSize.y) * 0.5f);
   const float limitX = std::max(0.0f, baseX);
   const float limitY = std::max(0.0f, baseY);
   s.dragOffsetX = std::max(-limitX, std::min(limitX, s.dragOffsetX));
@@ -959,8 +1040,7 @@ void RenderMenu(MenuState &s, const MenuActions &actions, ImVec2 display) {
   // The Controller tab disappears the moment the pad does, so a stale selection must not leave the
   // menu on a tab that no longer exists.
   if (!s.controllerConnected && s.tab == MenuTab::Controller) s.tab = MenuTab::Mods;
-  // Controller: the shoulder buttons cycle the visible tabs. The Replay tab is a notice only, so it
-  // is skipped rather than landed on.
+  // Controller: the shoulder buttons cycle the visible tabs.
   if (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false)) {
     const int dir = ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false) ? 1 : -1;
     const std::vector<MenuTab> tabs = VisibleTabs(s);
@@ -969,16 +1049,12 @@ void RenderMenu(MenuState &s, const MenuActions &actions, ImVec2 display) {
     for (int i = 0; i < n; ++i) {
       if (tabs[static_cast<std::size_t>(i)] == s.tab) idx = i;
     }
-    int t = idx;
-    do {
-      t = (t + dir + n) % n;
-    } while (tabs[static_cast<std::size_t>(t)] == MenuTab::Replay);
-    s.tab = tabs[static_cast<std::size_t>(t)];
+    s.tab = tabs[static_cast<std::size_t>((idx + dir + n) % n)];
   }
   Header(o, s, actions);
   switch (s.tab) {
   case MenuTab::Mods: ModsTab(o, display, s, actions); break;
-  case MenuTab::Replay: s.tab = MenuTab::Mods; ModsTab(o, display, s, actions); break;
+  case MenuTab::Replay: ReplayTab(o, s); break;
   case MenuTab::Cosmetics: StudioTab(o, s, actions); break;
   case MenuTab::Voice: VoiceTab(o, s); break;
   case MenuTab::Controller: ControllerTab(o, s, actions); break;
@@ -987,7 +1063,7 @@ void RenderMenu(MenuState &s, const MenuActions &actions, ImVec2 display) {
   if (s.toastTimer > 0.0f) {
     s.toastTimer = std::max(0.0f, s.toastTimer - ImGui::GetIO().DeltaTime);
     const char *msg = s.toast.empty()
-                          ? "The replay engine is being finished so you cannot enter here yet"
+                          ? "Tap the replay button in the header to record"
                           : s.toast.c_str();
     ImGui::PushFont(theme::GetFonts().bodyBold);
     const float tw = ImGui::CalcTextSize(msg).x;

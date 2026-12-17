@@ -18,6 +18,7 @@
 #include "pl/runtime/GameHookRules.h"
 #include "pl/runtime/GameCosmetics.h"
 #include "pl/runtime/GameLocalPlayer.h"
+#include "pl/replay/ReplayRuntime.hpp"
 #include "pl/runtime/SwapFrameBoundary.h"
 #include "pl/runtime/GamePlayerRender.h"
 #include "pl/runtime/HookInstallGate.hpp"
@@ -247,6 +248,11 @@ void InitGameHooks() {
   // `mod_menu_not_live_body`. Every hook that does need a signature stays below the gate and
   // fail-closed; only the menu's frame boundary moves out of it.
   pl::runtime::InstallSwapFrameBoundary();
+
+  // Recording needs no byte signatures - the packet seam resolves through RTTI - so it arms before
+  // the rules gate. A build whose signature rules have not arrived still records; only the parts
+  // that need a signature wait.
+  pl::replay::StartReplayRuntime();
 
   // Rules gate BEFORE the signature-gated install, deliberately: if the launcher has not delivered
   // the signature rules yet (the library was loaded after the rules call, a stale build, or a

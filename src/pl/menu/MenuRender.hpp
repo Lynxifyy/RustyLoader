@@ -72,11 +72,19 @@ struct MenuState {
   /** The state the settings panel edits; index into {@link modules}. */
   int settingsModule = -1;
 
-  // Replay
-  bool autoRecord = false;
-  float buffer = 0.3f;
-  int quality = 1;
-  char replayKey[8] = "F8";
+  // Replay. Everything the tab shows comes from the recorder in the game process; nothing here is
+  // a setting the tab owns, because the recorder's lifetime is the game session, not the menu.
+  /** The last status read from the runtime, refreshed when the tab draws. */
+  bool replayRecording = false;
+  std::string replayState;
+  std::string replayDetail;
+  std::string replayDirectory;
+  std::uint64_t replayPackets = 0;
+  std::uint64_t replayBytes = 0;
+  std::uint64_t replayReplySeq = 0;
+  std::vector<std::string> replayRows;
+  /** Seconds until the recordings list is re-read; a directory scan per frame is wasted work. */
+  float replayListRefresh = 0.0f;
 
   // Voice chat
   int inDevice = 0;
