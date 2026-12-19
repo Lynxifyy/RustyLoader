@@ -1,11 +1,15 @@
 #include <jni.h>
 
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
+#include <string>
 #include <vector>
 
+#include "pl/cosmetics/BoneProbe.hpp"
 #include "pl/cosmetics/NativeRenderHook.hpp"
 #include "pl/memory/Hook.hpp"
+#include "pl/memory/Vtable.hpp"
 #include "pl/render/GlesProbe.hpp"
 #include "pl/runtime/GameCosmetics.h"
 #include "pl/runtime/GameHookRules.h"
@@ -419,6 +423,50 @@ Java_org_chimeramc_client_preloader_PreloaderInput_nativeReadRenderDiagnostics(J
   if (out == nullptr) return nullptr;
   env->SetIntArrayRegion(out, 0, kFields, values);
   return out;
+}
+
+// Locates the player's live bone objects by their vtable constant. This is the first rung of the
+// offset ladder: it needs no object offset at all, and it prints each element's raw bytes, so the
+// remaining fields are read off one run instead of one guess at a time. "0 hit(s)" means the player
+// model was not resident when it ran (be in a world), not that the build differs.
+JNIEXPORT jstring JNICALL
+Java_org_chimeramc_client_preloader_PreloaderInput_nativeProbePlayerBones(JNIEnv *env, jclass) {
+  pl::cosmetics::BoneProbeConfig config;
+  config.boneVtable = pl::memory::resolveVtable("21SkeletalHierarchyBone", "libminecraftpe.so");
+  config.hierarchyVtable = pl::memory::resolveVtable("17SkeletalHierarchy", "libminecraftpe.so");
+  if (config.boneVtable == 0) {
+    return env->NewStringUTF("bones: no SkeletalHierarchyBone vtable in this build");
+  }
+  pl::cosmetics::BoneProbeReport report;
+  pl::cosmetics::ScanProcessForBones(config, report);
+
+  std::string out;
+  char line[256];
+  std::snprintf(line, sizeof line, "bones: %zu hit(s) in %zu region(s), %zu MiB scanned%s\n",
+                report.hits, report.regions,
+                static_cast<std::size_t>(report.bytesScanned / (1024u * 1024u)),
+                report.truncated ? ", truncated" : "");
+  out += line;
+  for (std::size_t i = 0; i < report.hits; ++i) {
+    const pl::cosmetics::BoneHit &bone = report.bones[i];
+    std::snprintf(line, sizeof line, "  [%zu] 0x%llx %-16s index=%d hierarchy=%s\n", i,
+                  static_cast<unsigned long long>(bone.address), bone.name, bone.index,
+                  bone.hierarchyResolved ? "yes" : "no");
+    out += line;
+    std::snprintf(line, sizeof line, "      %016llx %016llx %016llx %016llx\n",
+                  static_cast<unsigned long long>(bone.words[0]),
+                  static_cast<unsigned long long>(bone.words[1]),
+                  static_cast<unsigned long long>(bone.words[2]),
+                  static_cast<unsigned long long>(bone.words[3]));
+    out += line;
+    std::snprintf(line, sizeof line, "      %016llx %016llx %016llx %016llx\n",
+                  static_cast<unsigned long long>(bone.words[4]),
+                  static_cast<unsigned long long>(bone.words[5]),
+                  static_cast<unsigned long long>(bone.words[6]),
+                  static_cast<unsigned long long>(bone.words[7]));
+    out += line;
+  }
+  return env->NewStringUTF(out.c_str());
 }
 
 // This process's own memory footprint as {valid, residentKb, proportionalKb, fromPss},

@@ -135,6 +135,13 @@ compile_run NativeModelMatrixTest \
   "$root/src/pl/cosmetics/NativeModelMatrix.cpp" \
   "$here/NativeModelMatrixTest.cpp"
 
+# The bone locator is the first rung of the cosmetics offset ladder: before any field is guessed it
+# must find live bone objects and read their names. The negative cases matter most — a false positive
+# sends every later offset down the wrong object.
+compile_run BoneProbeTest \
+  "$root/src/pl/cosmetics/BoneProbe.cpp" \
+  "$here/BoneProbeTest.cpp"
+
 compile_run AnimationSolverTest \
   "$root/src/pl/cosmetics/animation/AnimationSolver.cpp" \
   "$here/AnimationSolverTest.cpp"
