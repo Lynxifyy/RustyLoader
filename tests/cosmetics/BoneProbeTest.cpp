@@ -120,10 +120,15 @@ void testProcessScan() {
   PlantBone(block.get() + 0x20, "leftArm", 7);
 
   BoneProbeConfig config = Config();
+  // The default budget is a runtime guard, not a test parameter: on a host whose address space is
+  // laid out differently it can expire before the heap is reached, which is exactly the failure this
+  // test reported on CI. Give it room and assert it finished instead of leaving it implicit.
+  config.maxBytes = 4ull * 1024ull * 1024ull * 1024ull;
   BoneProbeReport report;
   ScanProcessForBones(config, report);
   check(report.regions > 0, "the walker sees readable mappings");
   check(report.bytesScanned > 0, "the walker reads them");
+  check(!report.truncated, "the walk covers the anonymous mappings without hitting a budget");
 
   // The planted bytes also appear on the stack: the compiler materialises the literal and the
   // constants there, so the report can carry a copy. That is the case the hierarchy check exists

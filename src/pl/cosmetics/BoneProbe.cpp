@@ -122,11 +122,19 @@ void ScanProcessForBones(const BoneProbeConfig &config, BoneProbeReport &report)
     unsigned long long start = 0;
     unsigned long long end = 0;
     char perms[5] = {};
-    if (std::sscanf(line, "%llx-%llx %4s", &start, &end, perms) != 3) {
+    char path[256] = {};
+    if (std::sscanf(line, "%llx-%llx %4s %*s %*s %*s %255s", &start, &end, perms, path) < 3) {
       continue;
     }
     // Executable mappings hold code, not objects; scanning them only costs time.
     if (perms[0] != 'r' || perms[2] == 'x' || end <= start) {
+      continue;
+    }
+    // A pathname starting with '/' is file-backed (a library or asset), and a bone object is never
+    // in one. Skipping those is not an optimisation detail: they are the bulk of the address space,
+    // and spending the byte budget on them is how the anonymous heap — where the bones are — went
+    // unscanned on a machine with a different mapping layout.
+    if (path[0] == '/') {
       continue;
     }
     ++report.regions;
