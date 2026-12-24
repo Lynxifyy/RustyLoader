@@ -147,6 +147,19 @@ void testProcessScan() {
             "the confirmed hit is the planted element, not a stack copy");
     }
   }
+  if (!confirmed) {
+    // When this fails it is the only way to tell "the heap was never read" from "the heap was read
+    // and the parent word was not there", so the report is printed instead of guessed about.
+    std::fprintf(stderr, "diag: regions=%zu bytes=%zu hits=%zu block=%p end=%p\n",
+                 report.regions, report.bytesScanned, report.hits,
+                 static_cast<void *>(block.get()),
+                 static_cast<void *>(block.get() + 0x400));
+    for (std::size_t i = 0; i < report.hits; ++i) {
+      std::fprintf(stderr, "diag: hit %zu addr=%p name='%s' hier=%d\n", i,
+                   reinterpret_cast<void *>(report.bones[i].address), report.bones[i].name,
+                   report.bones[i].hierarchyResolved ? 1 : 0);
+    }
+  }
   check(found, "a bone planted on the heap is found through /proc/self/maps");
   check(confirmed, "the planted element is confirmed by the hierarchy vtable");
 }
