@@ -64,4 +64,13 @@ std::string RunReplayCommand(std::string_view line);
 /** Finished recordings in the runtime's directory, newest first, as bare file names. */
 std::vector<std::string> ListReplayRecordings();
 
+/**
+ * Deletes one finished recording by bare file name from the runtime's directory.
+ *
+ * <p>Only a plain `.crpl` file name inside the recordings directory is accepted: a name containing a
+ * path separator or `..` is refused, so a row can never delete a file outside it. Returns true when
+ * the file was removed.
+ */
+bool DeleteReplayRecording(std::string_view name);
+
 }  // namespace pl::replay

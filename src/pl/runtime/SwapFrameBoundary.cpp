@@ -96,7 +96,10 @@ bool InstallSwapFrameBoundary() {
     return false;
   }
   g_symbol.store(name, std::memory_order_relaxed);
-  g_live.store(true, std::memory_order_relaxed);
+  // Release: a reader that observes `live` must also observe the symbol just stored. On ARM's weak
+  // memory model a relaxed store here lets another core see live==true while the symbol is still
+  // empty, which is what the stats reader would then report.
+  g_live.store(true, std::memory_order_release);
   rustyLoaderLogger.info("Swap frame boundary: hooked {}", name);
   return true;
 }
@@ -105,7 +108,9 @@ bool IsSwapFrameBoundaryLive() { return g_live.load(std::memory_order_relaxed); 
 
 SwapFrameBoundaryStats ReadSwapFrameBoundaryStats() {
   SwapFrameBoundaryStats stats;
-  stats.installed = g_live.load(std::memory_order_relaxed);
+  // Acquire pairs with the release store in InstallSwapFrameBoundary, so seeing installed==true
+  // guarantees the symbol read below is the one stored alongside it.
+  stats.installed = g_live.load(std::memory_order_acquire);
   stats.symbol = g_symbol.load(std::memory_order_relaxed);
   stats.presents = pl_runtime_swap_buffers_count.load(std::memory_order_relaxed);
   stats.lastPresentUs = pl_runtime_swap_buffers_last_us.load(std::memory_order_relaxed);

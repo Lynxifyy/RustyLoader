@@ -1,5 +1,7 @@
 #include "pl/runtime/RegisterAwareHook.h"
 
+#include <unistd.h>
+
 #include <atomic>
 #include <cstdint>
 #include <ctime>
@@ -63,6 +65,10 @@ void *pl_runtime_passthrough_packetRead_record() {
 std::atomic<std::uint64_t> pl_runtime_swap_buffers_count{0};
 std::atomic<long long> pl_runtime_swap_buffers_last_us{0};
 
+// The TID of the thread that runs the present call (the render/game thread), latched on the first
+// present. 0 until then. Used to pin the real render thread rather than the process main thread.
+std::atomic<int> pl_runtime_render_tid{0};
+
 // The swap record stub: stamps the frame boundary, then returns the original trampoline for the
 // veneer to tail-branch to. The veneer has already saved every volatile register, so the present
 // call's return value (EGLBoolean in w0) and any FP/SIMD argument survive untouched.
@@ -73,6 +79,11 @@ void *pl_runtime_passthrough_swapBuffers_record() {
       static_cast<long long>(ts.tv_sec) * 1000000LL + ts.tv_nsec / 1000LL;
   pl_runtime_swap_buffers_last_us.store(nowUs, std::memory_order_relaxed);
   pl_runtime_swap_buffers_count.fetch_add(1, std::memory_order_relaxed);
+  // Latch the render thread's TID once, so CPU-affinity pinning targets the thread that draws rather
+  // than whatever thread ran the apply pass.
+  if (pl_runtime_render_tid.load(std::memory_order_relaxed) == 0) {
+    pl_runtime_render_tid.store(static_cast<int>(::gettid()), std::memory_order_relaxed);
+  }
   // The same stamp is the in-game frame-rate feed for the dynamic-render-distance governor: it is
   // the only clock read on this path, and a no-op unless that item is enabled.
   pl::runtime::NotePresentFrame(nowUs);
@@ -151,8 +162,14 @@ void *pl_runtime_passthrough_swapBuffers_record() {
         "ldp q4, q5, [sp], #32\n"                                                      \
         "ldp q2, q3, [sp], #32\n"                                                      \
         "ldp q0, q1, [sp], #32\n"                                                      \
-        /* 5. tail-branch to the original */                                           \
+        /* 5. tail-branch to the original. Guard a null trampoline: if the backend   \
+            has not published `original` yet, `br x16` would fault at 0x0. Returning \
+            0 records the call and does nothing instead of crashing the render thread. */ \
+        "cbz x16, 1f\n"                                                                \
         "br x16\n"                                                                     \
+        "1:\n"                                                                         \
+        "mov x0, #0\n"                                                                 \
+        "ret\n"                                                                        \
         : /* no outputs */                                                             \
         : /* no inputs */                                                              \
         : "memory");                                                                   \

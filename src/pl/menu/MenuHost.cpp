@@ -5,6 +5,7 @@
 
 #include "pl/menu/MenuHost.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <cmath>
@@ -148,9 +149,13 @@ MenuActions BuildActions() {
 }
 
 /// Translates the queued Android touches into ImGui mouse state. Called on the render thread.
-void ApplyInput(float width, float height) {
+void ApplyInput(float width, float height, float framebufferScale) {
   ImGuiIO &io = ImGui::GetIO();
   io.DisplaySize = ImVec2(width, height);
+  // The GL backend sizes its viewport as DisplaySize * FramebufferScale. Laying the frame out at a
+  // logical size and setting the scale so the product equals the real surface lets the whole menu be
+  // drawn at `width` x `height` logical units and stretched to fill the viewport.
+  io.DisplayFramebufferScale = ImVec2(framebufferScale, framebufferScale);
   // The menu skips its whole ImGui frame while closed, so the first frame after it opens can carry
   // a delta of seconds. Clamp it, or every ImGui animation snaps to its end on the opening frame.
   if (io.DeltaTime <= 0.0f) io.DeltaTime = 1.0f / 60.0f;
@@ -549,7 +554,20 @@ void Frame(float viewportWidth, float viewportHeight) {
   }
 
   SyncLastWorld(g_state);
-  ApplyInput(viewportWidth, viewportHeight);
+
+  // Uniformly scale the whole menu down when the GL viewport is smaller than the panel's design
+  // size, so no control runs off the edge on a small or narrow display. A normal landscape phone has
+  // a larger viewport than the design size, so the scale is 1 and the layout is unchanged.
+  const ImVec2 design = MenuDesignSize();
+  float uiScale = 1.0f;
+  if (design.x > 0.0f && design.y > 0.0f) {
+    uiScale = std::min({1.0f, viewportWidth / design.x, viewportHeight / design.y});
+  }
+  if (!(uiScale > 0.0f)) uiScale = 1.0f;
+  const float logicalW = viewportWidth / uiScale;
+  const float logicalH = viewportHeight / uiScale;
+
+  ApplyInput(logicalW, logicalH, uiScale);
   ApplyPad();
 
   // Copy the catalogue under the lock, then render from the copy: the render thread must not hold
@@ -574,7 +592,7 @@ void Frame(float viewportWidth, float viewportHeight) {
 
   ImGui_ImplOpenGL3_NewFrame();
   ImGui::NewFrame();
-  RenderMenu(g_state, BuildActions(), ImVec2(viewportWidth, viewportHeight));
+  RenderMenu(g_state, BuildActions(), ImVec2(logicalW, logicalH));
   ImGui::Render();
   ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 }

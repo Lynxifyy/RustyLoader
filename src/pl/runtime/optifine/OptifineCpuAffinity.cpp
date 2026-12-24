@@ -8,6 +8,7 @@
 
 #include "pl/Logger.hpp"
 #include "pl/runtime/OptifineMode.h"
+#include "pl/runtime/RegisterAwareHook.h"
 #include "pl/runtime/optifine/OptifineDeviceRules.h"
 #include "pl/runtime/optifine/OptifineProcess.h"
 
@@ -37,7 +38,7 @@ std::atomic<unsigned long long> gAppliedMask{0};
 void ApplyCpuAffinity(bool enabled, OptifineItemState &state) {
   if (!enabled) return;
   if (gApplied.load(std::memory_order_relaxed)) {
-    MarkOptifineActive(state, "main thread pinned to performance cores");
+    MarkOptifineActive(state, "render thread pinned to performance cores");
     return;
   }
 
@@ -59,15 +60,22 @@ void ApplyCpuAffinity(bool enabled, OptifineItemState &state) {
     return;
   }
 
-  // Pin the calling thread, but only after confirming the caller really is the process main thread.
-  // The apply pass can run on whichever thread ticked it, and pinning a random thread would leave
-  // the game thread unpinned while the item reports Active (audit item 15).
-  const pid_t self = static_cast<pid_t>(::gettid());
-  if (self != ::getpid()) {
-    MarkOptifineSkipped(state, "apply pass is not on the main thread");
-    return;
+  // Pin the thread that actually renders. The present veneer records the render thread's TID; when
+  // that is not known yet (no present hook, e.g. a Vulkan-only build), fall back to the process main
+  // thread only if the apply pass is running on it. Pinning an arbitrary thread would leave the game
+  // thread unpinned while the item reports Active (audit item 15).
+  pid_t target = static_cast<pid_t>(pl_runtime_render_tid.load(std::memory_order_relaxed));
+  const bool isRenderThread = target > 0;
+  if (target <= 0) {
+    const pid_t self = static_cast<pid_t>(::gettid());
+    if (self != ::getpid()) {
+      MarkOptifineSkipped(state,
+                          "render thread not seen yet and apply pass is not on the main thread");
+      return;
+    }
+    target = self;
   }
-  if (!SetThreadAffinity(self, mask)) {
+  if (!SetThreadAffinity(target, mask)) {
     MarkOptifineSkipped(state, "sched_setaffinity refused");
     rustyLoaderLogger.warn("Optifine affinity: sched_setaffinity failed (errno {})", errno);
     return;
@@ -77,7 +85,8 @@ void ApplyCpuAffinity(bool enabled, OptifineItemState &state) {
   gAppliedMask.store(mask, std::memory_order_relaxed);
   MarkOptifineActive(state,
                      std::to_string(performanceCount) + " performance cores pinned");
-  rustyLoaderLogger.info("Optifine affinity: main thread pinned, mask 0x{:x}", mask);
+  rustyLoaderLogger.info("Optifine affinity: {} thread pinned, mask 0x{:x}",
+                         isRenderThread ? "render" : "main", mask);
 }
 
 struct Registrar {

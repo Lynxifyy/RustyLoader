@@ -13,6 +13,7 @@ typedef int32_t jint;
 typedef int64_t jlong;
 typedef uint8_t jbyte;
 typedef float jfloat;
+typedef double jdouble;
 typedef int32_t jsize;
 typedef uint8_t jboolean;
 typedef void *jobject;
@@ -71,6 +72,7 @@ struct JNIEnv {
 
   void SetObjectArrayElement(jobjectArray, jsize, jobject) {}
   void DeleteLocalRef(jobject ref) { jnistub::refs().drop(ref); }
+  void ExceptionClear() {}
 
   const char *GetStringUTFChars(jstring, jboolean *) { return ""; }
   void ReleaseStringUTFChars(jstring, const char *) {}

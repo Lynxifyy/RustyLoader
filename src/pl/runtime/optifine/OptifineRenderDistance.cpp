@@ -54,6 +54,9 @@ AdaptiveBudgetState gBudgetState{};
 // is not lock-free on every 32-bit target.
 std::atomic<int> gPublishedScalePermille{1000};
 std::atomic_bool gBudgetEffectsAllowed{true};
+// The previous present timestamp, at file scope so a reconfigure can clear it. A function-static
+// could not be reset, so the first delta after a pause/resume or a reconfigure could be stale.
+std::atomic<long long> gLastPresentUs{0};
 
 struct Registrar {
   Registrar() {
@@ -89,9 +92,11 @@ int SampleOptifineFrameLocked(int fps, float frameMs, long long nowMs) {
   gLastFps = fps;
   if (gGovernorEnabled.load(std::memory_order_relaxed)) {
     gLastDistance = StepRenderDistance(gConfig, gState, fps, nowMs);
+    // Only the governor owns the published distance: with the governor off but the budget on,
+    // publishing gLastDistance would report a distance of 0 chunks.
+    gPublishedDistance.store(gLastDistance, std::memory_order_relaxed);
   }
   const AdaptiveBudgetDecision budget = StepAdaptiveBudget(gBudgetConfig, gBudgetState, frameMs, nowMs);
-  gPublishedDistance.store(gLastDistance, std::memory_order_relaxed);
   gPublishedScalePermille.store(static_cast<int>(budget.resolutionScale * 1000.f + 0.5f),
                                 std::memory_order_relaxed);
   gBudgetEffectsAllowed.store(budget.effectsAllowed, std::memory_order_relaxed);
@@ -129,8 +134,7 @@ void NotePresentFrame(long long nowUs) {
       && !gBudgetEnabled.load(std::memory_order_relaxed)) {
     return;
   }
-  static std::atomic<long long> lastUs{0};
-  const long long previous = lastUs.exchange(nowUs, std::memory_order_relaxed);
+  const long long previous = gLastPresentUs.exchange(nowUs, std::memory_order_relaxed);
   if (previous <= 0 || nowUs <= previous) return;
   const long long deltaUs = nowUs - previous;
   // A frame interval, not a pause: the first present after a resume, a loading screen or a
@@ -165,6 +169,7 @@ void ConfigureOptifineRenderDistance(int minDistance, int maxDistance, int fpsTh
   gPublishedDistance.store(0, std::memory_order_relaxed);
   gPublishedScalePermille.store(1000, std::memory_order_relaxed);
   gBudgetEffectsAllowed.store(true, std::memory_order_relaxed);
+  gLastPresentUs.store(0, std::memory_order_relaxed);
 }
 
 void ConfigureAdaptiveBudget(int targetFps, float minScale, float maxScale, float scaleStep) {
@@ -177,6 +182,7 @@ void ConfigureAdaptiveBudget(int targetFps, float minScale, float maxScale, floa
   gBudgetState = AdaptiveBudgetState{};
   gPublishedScalePermille.store(1000, std::memory_order_relaxed);
   gBudgetEffectsAllowed.store(true, std::memory_order_relaxed);
+  gLastPresentUs.store(0, std::memory_order_relaxed);
 }
 
 AdaptiveBudgetReading ReadAdaptiveBudget() {

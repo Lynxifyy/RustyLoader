@@ -56,12 +56,12 @@ namespace pl::runtime {
         std::atomic<float> g_hudSurfaceHeight{0.0f};
         thread_local std::vector<std::string> g_currentOwnerModIds;
         
-        static bool g_keyCallbackRegistered = false;
+        // std::call_once, not a bare bool: two threads registering at once used to both see the flag
+        // false and register the callback twice, so every key event fired twice.
+        std::once_flag g_keyCallbackOnce;
 
         void RegisterKeyCallbackIfNeeded() {
-            if (g_keyCallbackRegistered) return;
-            g_keyCallbackRegistered = true;
-
+            std::call_once(g_keyCallbackOnce, [] {
             pl::input::registerKeyCallback([](const pl::input::KeyEvent& event) {
                 bool consumed = false;
                 std::vector<std::function<void()>> callbacksToInvoke;
@@ -100,6 +100,7 @@ namespace pl::runtime {
                 }
 
                 return consumed;
+            });
             });
         }
 

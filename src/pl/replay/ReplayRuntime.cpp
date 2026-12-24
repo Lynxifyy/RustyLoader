@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -61,6 +62,22 @@ std::unique_ptr<ReplaySession> g_session;
 
 /** 1 = start, 2 = stop; written by any thread, consumed by the pump thread. */
 std::atomic<int> g_pending{0};
+
+// The pump blocks on this while no session is active instead of polling, so an idle launch (the
+// common case: no recording requested) does not wake the thread 20 times a second for nothing.
+std::mutex g_wakeMutex;
+std::condition_variable g_wake;
+
+/** Queues a start/stop for the pump and wakes it. */
+void RequestPumpCommand(int command) {
+  // Set the flag under the same mutex the pump waits on: otherwise the pump could read an empty
+  // queue, and this notify could land before it starts waiting, losing the wakeup until the timeout.
+  {
+    std::lock_guard<std::mutex> lock(g_wakeMutex);
+    g_pending.store(command, std::memory_order_release);
+  }
+  g_wake.notify_one();
+}
 
 std::uint64_t NowUnixMillis() {
   return static_cast<std::uint64_t>(
@@ -166,7 +183,17 @@ void PumpLoop() {
       }
     }
 
-    std::this_thread::sleep_for(kPumpInterval);
+    // While a session exists, poll at the tick interval (it may need to notice a world join for
+    // auto-record). With no session there is nothing to pump, so block until a command arrives
+    // rather than waking every 50 ms for the whole launch.
+    std::unique_lock<std::mutex> lock(g_wakeMutex);
+    if (g_session != nullptr) {
+      g_wake.wait_for(lock, kPumpInterval,
+                      [] { return g_pending.load(std::memory_order_acquire) != 0; });
+    } else {
+      g_wake.wait_for(lock, std::chrono::seconds(30),
+                      [] { return g_pending.load(std::memory_order_acquire) != 0; });
+    }
   }
 }
 
@@ -307,10 +334,10 @@ std::string RunReplayCommand(std::string_view line) {
     case ReplayVerb::Help:
       return std::string(ReplayUsageLine());
     case ReplayVerb::Start:
-      g_pending.store(1);
+      RequestPumpCommand(1);
       return {};
     case ReplayVerb::Stop:
-      g_pending.store(2);
+      RequestPumpCommand(2);
       return {};
     case ReplayVerb::Status:
       return DescribeStatus(ReadReplayRuntimeStatus());
@@ -323,6 +350,33 @@ std::string RunReplayCommand(std::string_view line) {
     }
   }
   return {};
+}
+
+bool DeleteReplayRecording(std::string_view name) {
+  if (name.empty()) return false;
+  // Only a bare file name in the recordings directory: reject separators and ".." so a crafted row
+  // cannot reach outside it.
+  if (name.find('/') != std::string_view::npos || name.find('\\') != std::string_view::npos ||
+      name.find("..") != std::string_view::npos) {
+    return false;
+  }
+  std::string directory;
+  {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    directory = g_directory;
+  }
+  if (directory.empty()) return false;
+  std::error_code error;
+  const std::filesystem::path path = std::filesystem::path(directory) / std::string(name);
+  if (path.extension() != kExtension) return false;
+  if (!std::filesystem::exists(path, error) || error) return false;
+  std::filesystem::remove(path, error);
+  if (error) {
+    rustyLoaderLogger.warn("Replay: could not delete {}: {}", name, error.message());
+    return false;
+  }
+  rustyLoaderLogger.info("Replay: deleted {}", name);
+  return true;
 }
 
 std::vector<std::string> ListReplayRecordings() {

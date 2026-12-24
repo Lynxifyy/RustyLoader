@@ -85,6 +85,8 @@ struct MenuState {
   std::vector<std::string> replayRows;
   /** Seconds until the recordings list is re-read; a directory scan per frame is wasted work. */
   float replayListRefresh = 0.0f;
+  /** The recording row the player has asked to delete and is confirming; empty when none. */
+  std::string replayPendingDelete;
 
   // Voice chat
   int inDevice = 0;
@@ -175,5 +177,11 @@ struct MenuActions {
  * <p>The caller must have an ImGui frame in progress on the game's GL context.
  */
 void RenderMenu(MenuState &state, const MenuActions &actions, ImVec2 display);
+
+/**
+ * The panel's design size in logical units. The host scales the whole ImGui frame down when the GL
+ * viewport is smaller than this, so the panel and its controls stay on screen on small displays.
+ */
+ImVec2 MenuDesignSize();
 
 } // namespace pl::menu

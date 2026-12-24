@@ -88,3 +88,7 @@ extern "C" pl::runtime::PassthroughContext *pl_runtime_passthrough_swapBuffers_p
  */
 extern "C" std::atomic<std::uint64_t> pl_runtime_swap_buffers_count;
 extern "C" std::atomic<long long> pl_runtime_swap_buffers_last_us;
+
+// The TID of the thread that runs the present (render/game) call, latched on the first present. 0
+// until then. Lets CPU-affinity pinning target the thread that actually draws.
+extern "C" std::atomic<int> pl_runtime_render_tid;

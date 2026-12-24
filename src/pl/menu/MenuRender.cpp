@@ -418,10 +418,17 @@ void ModsTab(ImVec2 o, ImVec2 display, MenuState &s, const MenuActions &actions)
   for (const MenuModuleRow &m : s.modules) {
     if (m.groupName.empty()) continue;
     if (std::find(groups.begin(), groups.end(), m.groupName) != groups.end()) continue;
-    if (groups.size() >= 4) break;
     groups.push_back(m.groupName);
   }
+  // Every group gets a chip, in a horizontally scrollable strip. The old code broke out after four
+  // groups, so a catalogue with more categories hid the rest behind a filter that could not be
+  // selected. The strip is bounded so it never runs under the search field and the two toggles.
+  const float chipsWidth = kSize.x - 18 - 230 - 92 - 96 - 12 - 256;
   At(o, 256, 78);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+  ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 6.0f);
+  ImGui::BeginChild("##groupchips", ImVec2(chipsWidth, 40), false,
+                    ImGuiWindowFlags_HorizontalScrollbar | ImGuiWindowFlags_NoBackground);
   const bool allSelected = s.group.empty();
   if (ui::Chip("All", allSelected)) s.group.clear();
   ImGui::SameLine(0, 6);
@@ -431,6 +438,8 @@ void ModsTab(ImVec2 o, ImVec2 display, MenuState &s, const MenuActions &actions)
     if (ui::Chip(label.c_str(), s.group == g)) s.group = (s.group == g) ? std::string() : g;
     ImGui::SameLine(0, 6);
   }
+  ImGui::EndChild();
+  ImGui::PopStyleVar(2);
   At(o, kSize.x - 18 - 230, 74);
   ui::SearchField("##search", s.search, sizeof s.search, 230, "Search modules");
   At(o, kSize.x - 18 - 230 - 92, 74);
@@ -473,7 +482,10 @@ void ModsTab(ImVec2 o, ImVec2 display, MenuState &s, const MenuActions &actions)
     // list did nothing on a phone; this maps a drag on empty grid space to scroll movement. A drag
     // that started on a button leaves that button active, so it is not mistaken for a scroll.
     if (ImGui::IsWindowHovered() && ImGui::IsMouseDragging(0) && !ImGui::IsAnyItemActive()) {
-      ImGui::SetScrollY(ImGui::GetScrollY() - ImGui::GetIO().MouseDelta.y);
+      // Clamp to the scroll range: an unclamped SetScrollY overshoots past the top/bottom and
+      // springs back, and a finger landing on empty padding near a card would fling the list.
+      ImGui::SetScrollY(
+          std::clamp(ImGui::GetScrollY() - ImGui::GetIO().MouseDelta.y, 0.0f, ImGui::GetScrollMaxY()));
     }
     const float scrollY = ImGui::GetScrollY();
     const float clipTop = gridPos.y, clipBottom = gridPos.y + gridSize.y;
@@ -627,8 +639,32 @@ void ReplayTab(ImVec2 o, MenuState &s) {
   }
   for (const std::string &row : s.replayRows) {
     ImGui::PushID(row.c_str());
-    ui::TextAt({listPos.x + 10, ImGui::GetCursorScreenPos().y + 6}, theme::GetFonts().bodyMedium,
-               theme::colour::Text(), row.c_str());
+    const float rowY = ImGui::GetCursorScreenPos().y;
+    ui::TextAt({listPos.x + 10, rowY + 6}, theme::GetFonts().bodyMedium, theme::colour::Text(),
+               row.c_str());
+    // Each row can be deleted, with an in-place confirm so a stray tap cannot erase a recording. The
+    // recorder has no playback or export yet, so delete is the only management action offered.
+    const bool confirming = s.replayPendingDelete == row;
+    if (confirming) {
+      ImGui::SetCursorScreenPos({listPos.x + listSize.x - 190, rowY + 3});
+      if (ui::GlassButton("delok", "Delete", {80, 24}, true)) {
+        pl::replay::DeleteReplayRecording(row);
+        s.replayPendingDelete.clear();
+        s.replayListRefresh = 0.0f;
+      }
+      ImGui::SetCursorScreenPos({listPos.x + listSize.x - 104, rowY + 3});
+      if (ui::GlassButton("delno", "Cancel", {84, 24}, false)) {
+        s.replayPendingDelete.clear();
+      }
+    } else {
+      ImGui::SetCursorScreenPos({listPos.x + listSize.x - 104, rowY + 3});
+      if (ui::GlassButton("del", "Delete", {84, 24}, true)) {
+        s.replayPendingDelete = row;
+      }
+    }
+    // Reset to the row top: the buttons move the cursor, and the fixed 30px advance keeps rows
+    // aligned whether or not a row is in its confirm state.
+    ImGui::SetCursorScreenPos({listPos.x + 10, rowY});
     ImGui::Dummy({listSize.x - 20, 30});
     ImGui::PopID();
   }
@@ -769,7 +805,10 @@ void ControllerTab(ImVec2 o, MenuState &s, const MenuActions &a) {
   Title(l, 22, 30, "Controller");
   ui::TextAt({l.x + 22, l.y + 82}, theme::GetFonts().body, theme::colour::Text2(), "Status");
   ImGui::SetCursorScreenPos({l.x + 22, l.y + 102});
-  ui::StatusLabel("Connected", theme::colour::Green());
+  // Report the real pad state. This used to hardcode "Connected" in green, so a player with no pad
+  // was told one was attached.
+  ui::StatusLabel(s.controllerConnected ? "Connected" : "Disconnected",
+                  s.controllerConnected ? theme::colour::Green() : theme::colour::Text3());
   ui::TextAt({l.x + 22, l.y + 136}, theme::GetFonts().body, theme::colour::Text2(),
              "Active profile");
   if (s.controllerProfiles.empty()) {
@@ -1007,6 +1046,8 @@ void SettingsTab(ImVec2 o, MenuState &s, const MenuActions &actions) {
 }
 
 } // namespace
+
+ImVec2 MenuDesignSize() { return kSize; }
 
 void RenderMenu(MenuState &s, const MenuActions &actions, ImVec2 display) {
   if (!s.open) return;

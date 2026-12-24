@@ -233,6 +233,24 @@ bool Dump(const char *path) {
 
 } // namespace
 
+/// The drag grip sits just after the wordmark, whose width depends on the font, so the test finds
+/// it by probing the header: the press that starts a drag is the grip. Returns its x, or -1.
+float FindGripX() {
+  for (float x = kPanelX + 20.0f; x < kPanelX + 520.0f; x += 6.0f) {
+    Fixture probe;
+    MoveTo(x, kPanelY + 31);
+    Frame(probe.state, probe.actions);
+    Down();
+    Frame(probe.state, probe.actions);
+    MoveTo(x + 24.0f, kPanelY + 31);
+    Frame(probe.state, probe.actions);
+    Up();
+    Frame(probe.state, probe.actions);
+    if (probe.state.dragOffsetX != 0.0f) return x;
+  }
+  return -1.0f;
+}
+
 int main(int argc, char **argv) {
   ImGui::CreateContext();
   ImGuiIO &io = ImGui::GetIO();
@@ -244,31 +262,24 @@ int main(int argc, char **argv) {
   io.Fonts->AddFontDefault();
   io.Fonts->Build();
 
-  // --- a tap on the brand block must not move the panel ---------------------
+  // --- a tap on the header must not move the panel --------------------------
   {
-    ImGui::CreateContext();
-  ImGuiIO &io = ImGui::GetIO();
-  io.DisplaySize = ImVec2(kW, kH);
-  io.DeltaTime = 1.0f / 60.0f;
-  io.IniFilename = nullptr;
-  io.BackendPlatformName = "null";
-  io.BackendRendererName = "null";
-  io.Fonts->AddFontDefault();
-  io.Fonts->Build();
     Fixture f;
     Tap(f.state, f.actions, kPanelX + 40, kPanelY + 30);
     expect(f.state.dragOffsetX == 0.0f && f.state.dragOffsetY == 0.0f,
            "a tap on the header does not move the panel");
   }
 
-  // --- a drag on the brand block moves it by the finger's travel ------------
+  // --- a drag on the grip moves it by the finger's travel -------------------
   {
     Fixture f;
-    MoveTo(kPanelX + 40, kPanelY + 30);
+    const float gripX = FindGripX();
+    expect(gripX > 0.0f, "the header has a drag grip");
+    MoveTo(gripX, kPanelY + 31);
     Frame(f.state, f.actions);
     Down();
     Frame(f.state, f.actions);
-    MoveTo(kPanelX + 80, kPanelY + 50);
+    MoveTo(gripX + 40.0f, kPanelY + 51);
     Frame(f.state, f.actions);
     Up();
     Frame(f.state, f.actions);

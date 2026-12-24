@@ -211,6 +211,7 @@ echo "== MenuLayoutTest =="
   "$root/src/pl/menu/MenuRender.cpp" \
   "$root/src/pl/menu/MenuFilter.cpp" \
   "$root/src/pl/menu/MenuMerge.cpp" \
+  "$here/MenuReplayStub.cpp" \
   "$here/MenuLayoutTest.cpp" \
   -o "$work/MenuLayoutTest"
 "$work/MenuLayoutTest"

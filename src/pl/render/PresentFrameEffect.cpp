@@ -29,6 +29,7 @@
 #include <atomic>
 #include <algorithm>
 #include <cstdint>
+#include <mutex>
 
 #include "pl/Logger.hpp"
 #include "pl/menu/MenuGate.hpp"
@@ -106,11 +107,14 @@ constexpr float kQuad[] = {
 std::atomic_bool g_installed{false};
 std::atomic_bool g_live{false};
 
-// The plan is written by the launcher thread and read on the render thread. It is small and plain,
-// so an atomic flag plus a plain copy under the flag is enough; the read is per present.
+// The plan is written by the launcher thread and read on the render thread. `g_plan` is guarded by
+// `g_planMutex`: copying a plain struct across threads without it is a data race (a torn read is
+// undefined behaviour), and the dirty flag alone does not order the struct bytes. The render thread
+// only ever tries the lock, so a busy writer never stalls a present.
+std::mutex g_planMutex;
 std::atomic_bool g_planDirty{false};
-PresentFramePlan g_plan;
-PresentFramePlan g_planSnapshot;
+PresentFramePlan g_plan;          // guarded by g_planMutex
+PresentFramePlan g_planSnapshot;  // written and read only on the render thread
 
 // The two capture textures (double buffered) and their size, created lazily on the render thread.
 std::uint32_t g_captureTex[2] = {0, 0};
@@ -359,6 +363,11 @@ bool EnsureCapture(const GlesFunctions &g, int width, int height) {
 }
 
 void RefreshPlan() {
+  if (!g_planDirty.load(std::memory_order_acquire)) return;
+  // Never block the render thread on the writer: if the launcher is mid-write this frame keeps the
+  // last snapshot and picks the new plan up on the next present.
+  std::unique_lock<std::mutex> lock(g_planMutex, std::try_to_lock);
+  if (!lock.owns_lock()) return;
   if (g_planDirty.exchange(false, std::memory_order_acq_rel)) {
     g_planSnapshot = g_plan;
   }
@@ -406,7 +415,10 @@ void SetPresentFramePlan(const PresentFramePlan &plan) {
   if (clamped.blurStrength > 1.f) clamped.blurStrength = 1.f;
   if (clamped.blurBudget < 0.f) clamped.blurBudget = 0.f;
   if (clamped.blurBudget > 1.f) clamped.blurBudget = 1.f;
-  g_plan = clamped;
+  {
+    std::lock_guard<std::mutex> lock(g_planMutex);
+    g_plan = clamped;
+  }
   g_planDirty.store(true, std::memory_order_release);
 }
 
