@@ -9,6 +9,7 @@
 #include <unistd.h>
 
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -86,7 +87,16 @@ bool SafeReadFloats(std::uintptr_t addr, float *out, std::size_t count) {
   struct iovec local{out, count * sizeof(float)};
   struct iovec remote{reinterpret_cast<void *>(addr), count * sizeof(float)};
   const ssize_t n = ::process_vm_readv(::getpid(), &local, 1, &remote, 1, 0);
-  return n == static_cast<ssize_t>(count * sizeof(float));
+  if (n == static_cast<ssize_t>(count * sizeof(float))) return true;
+  // Some kernels/SELinux policies reject process_vm_readv even on our own pid (EPERM) or do not
+  // implement it (ENOSYS). That is not fatal: the caller falls back to ComputeViewProjection. Log
+  // once so a device where the fast path never works is diagnosable instead of silently degraded.
+  static std::atomic_bool logged{false};
+  if (!logged.exchange(true, std::memory_order_relaxed)) {
+    rustyLoaderLogger.warn("Camera source: process_vm_readv failed (errno {}); using ComputeViewProjection",
+                errno);
+  }
+  return false;
 }
 
 } // namespace

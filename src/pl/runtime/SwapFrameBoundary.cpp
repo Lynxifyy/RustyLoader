@@ -80,9 +80,11 @@ bool InstallSwapFrameBoundary() {
   }
 
   // The veneer is the detour target; the trampoline goes straight into the veneer's context so the
-  // veneer can tail-branch to the original. The label is set before the install, and the hook
-  // backend writes the trampoline into `original` as it patches, so a present that races the
-  // install never reads an unset pointer (the old code patched first and assigned after).
+  // veneer can tail-branch to the original. The slot stays a plain pointer because the hook backend
+  // owns it and rewrites it when another detour chains onto eglSwapBuffers; the veneer reads it with
+  // __atomic_load_n(acquire) so this install/publish is ordered against the render thread's read. A
+  // present that races the install reads null (first install) and the veneer's null guard returns
+  // instead of branching to 0x0.
   pl_runtime_passthrough_ctx_swapBuffers.label = "eglSwapBuffers";
   pl_runtime_passthrough_ctx_swapBuffers.original = nullptr;
   std::atomic_thread_fence(std::memory_order_release);

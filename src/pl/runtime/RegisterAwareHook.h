@@ -33,7 +33,13 @@ namespace pl::runtime {
 struct PassthroughContext {
   /** Incremented on every forwarded call. */
   std::atomic<std::uint32_t> counter{0};
-  /** The original trampoline handed back by {@code pl::memory::hook}. */
+  /**
+   * The original trampoline handed back by {@code pl::memory::hook}. Plain, because the hook
+   * backend owns this slot and rewrites it when another detour chains onto the target (making the
+   * storage atomic would break that write-through). The veneer reads it with
+   * __atomic_load_n(acquire) so the install/publish is ordered against the render thread's read; do
+   * not read it with a plain load on the render path.
+   */
   void (*original)(void) = nullptr;
   /** Human-readable label for the log line and the diagnostics string. */
   const char *label = "";

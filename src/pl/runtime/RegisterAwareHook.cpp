@@ -19,7 +19,7 @@ using pl::runtime::PassthroughContext;
 extern "C" void *RecordPassthroughCall(PassthroughContext *context) {
   if (context != nullptr) {
     context->counter.fetch_add(1, std::memory_order_relaxed);
-    return reinterpret_cast<void *>(context->original);
+    return reinterpret_cast<void *>(__atomic_load_n(&context->original, __ATOMIC_ACQUIRE));
   }
   return nullptr;
 }
@@ -70,8 +70,8 @@ std::atomic<long long> pl_runtime_swap_buffers_last_us{0};
 std::atomic<int> pl_runtime_render_tid{0};
 
 // The swap record stub: stamps the frame boundary, then returns the original trampoline for the
-// veneer to tail-branch to. The veneer has already saved every volatile register, so the present
-// call's return value (EGLBoolean in w0) and any FP/SIMD argument survive untouched.
+// veneer to tail-branch to. The veneer has already saved the argument registers it must preserve
+// (x0..x18 and q0..q7), so the present call's incoming arguments survive untouched.
 void *pl_runtime_passthrough_swapBuffers_record() {
   timespec ts{};
   clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -94,7 +94,8 @@ void *pl_runtime_passthrough_swapBuffers_record() {
   // presented here, on the render thread, before the real swap.
   pl::berry::PresentPending();
   pl::render::OnPresentBoundary();
-  return reinterpret_cast<void *>(pl_runtime_passthrough_ctx_swapBuffers.original);
+  return reinterpret_cast<void *>(
+      __atomic_load_n(&pl_runtime_passthrough_ctx_swapBuffers.original, __ATOMIC_ACQUIRE));
 }
 
 } // extern "C"
@@ -121,6 +122,15 @@ void *pl_runtime_passthrough_swapBuffers_record() {
 //
 // x19..x29 are callee-saved; RecordPassthroughCall preserves them under AAPCS, and the veneer
 // never touches them, so they ride through untouched as well.
+//
+// Register set, and why it is enough: these veneers attach only at a standard AAPCS64 entry (an
+// exported function or a vtable slot). At such an entry the caller already treats q16..q31, NZCV
+// and FPCR/FPSR as clobbered by the callee, so the veneer does not need to preserve them for the
+// caller. What it MUST preserve is the argument set the tail-called original reads: x0..x7, x8
+// (the indirect-result pointer) and q0..q7 (HFA/SIMD arguments) -- which is exactly the set saved
+// across the recordStub call. If a hook is ever placed at a non-standard or mid-function site,
+// that assumption breaks and q16..q31/NZCV would have to be saved too; do not attach this veneer
+// there without revisiting this.
 
 #define PASSTHROUGH_VENEER(symbol, recordStub)                                        \
   extern "C" __attribute__((naked, used, noinline)) void symbol(void) {                \

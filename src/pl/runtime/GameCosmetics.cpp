@@ -191,10 +191,13 @@ bool InstallSlotHook(const char *typeName, std::size_t slot,
     rustyLoaderLogger.warn("Cosmetics {}: hook install failed", label);
     return false;
   }
-  // The veneer reads the original trampoline from its own context; publish it so a call made
-  // before install (impossible in practice, but cheap to guard) still forwards correctly.
+  // The veneer reads the original trampoline from its own context; publish it with a release store
+  // so the render thread (which reads it with an acquire load) sees a complete pointer. A call that
+  // races the install reads the previous value and the veneer's null guard returns instead of
+  // branching to 0.
   if (context != nullptr) {
-    context->original = reinterpret_cast<void (*)(void)>(*original);
+    __atomic_store_n(&context->original, reinterpret_cast<void (*)(void)>(*original),
+                     __ATOMIC_RELEASE);
   }
   rustyLoaderLogger.info("Cosmetics {}: hooked {} slot {}", label, typeName, slot);
   return true;
