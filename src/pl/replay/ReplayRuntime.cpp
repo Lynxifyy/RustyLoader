@@ -54,6 +54,10 @@ std::uint64_t g_starts = 0;
 std::uint64_t g_stops = 0;
 std::uint64_t g_replySeq = 0;
 std::string g_configPath;
+// The file the current recording will be written to at Stop (empty when not recording). Set by the
+// pump thread from the controller; read under g_mutex by DeleteReplayRecording so a delete can never
+// remove the in-progress recording's target.
+std::string g_activeRecordingPath;
 
 // Owned by the pump thread once it starts; the packet hook holds a raw capture pointer that lives
 // inside the controller, and the controller is never destroyed while the hook is installed.
@@ -181,6 +185,14 @@ void PumpLoop() {
       } else {
         SetStatus("idle", {});
       }
+      const std::string active =
+          (state == ReplaySession::State::Recording && g_controller) ? g_controller->pendingPath()
+                                                                      : std::string();
+      std::lock_guard<std::mutex> lock(g_mutex);
+      g_activeRecordingPath = active;
+    } else {
+      std::lock_guard<std::mutex> lock(g_mutex);
+      g_activeRecordingPath.clear();
     }
 
     // While a session exists, poll at the tick interval (it may need to notice a world join for
@@ -361,15 +373,43 @@ bool DeleteReplayRecording(std::string_view name) {
     return false;
   }
   std::string directory;
+  std::string active;
   {
     std::lock_guard<std::mutex> lock(g_mutex);
     directory = g_directory;
+    active = g_activeRecordingPath;
   }
   if (directory.empty()) return false;
   std::error_code error;
   const std::filesystem::path path = std::filesystem::path(directory) / std::string(name);
   if (path.extension() != kExtension) return false;
-  if (!std::filesystem::exists(path, error) || error) return false;
+
+  // Resolve the directory and the candidate through weakly_canonical: a symlink inside the
+  // recordings directory must not redirect the delete to a file elsewhere. The resolved path has to
+  // stay a direct child of the resolved directory.
+  const std::filesystem::path base = std::filesystem::weakly_canonical(directory, error);
+  if (error) return false;
+  const std::filesystem::path resolved = std::filesystem::weakly_canonical(path, error);
+  if (error) return false;
+  if (resolved.parent_path() != base) {
+    rustyLoaderLogger.warn(
+        "Replay: refusing to delete {} (resolves outside the recordings directory)", name);
+    return false;
+  }
+  if (resolved.extension() != kExtension) return false;
+
+  // Never remove the file the current recording will be written to at Stop.
+  if (!active.empty()) {
+    std::error_code activeError;
+    const std::filesystem::path activeResolved =
+        std::filesystem::weakly_canonical(active, activeError);
+    if (!activeError && activeResolved == resolved) {
+      rustyLoaderLogger.warn("Replay: refusing to delete the active recording {}", name);
+      return false;
+    }
+  }
+
+  if (!std::filesystem::is_regular_file(resolved, error) || error) return false;
   std::filesystem::remove(path, error);
   if (error) {
     rustyLoaderLogger.warn("Replay: could not delete {}: {}", name, error.message());
