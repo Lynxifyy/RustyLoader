@@ -222,6 +222,12 @@ if [[ -n "${MENU_SETTINGS_DUMP:-}" ]]; then
   "$work/MenuLayoutTest" --dump-settings "$MENU_SETTINGS_DUMP"
 fi
 
+# The replay cinematic camera path is pure spline math and needs no device, so it is checked on the
+# host like the rest of the replay codec.
+compile_run CameraPathTest \
+  "$root/src/pl/replay/CameraPath.cpp" \
+  "$here/CameraPathTest.cpp"
+
 # The `.universe` Rust-loader bridge: it resolves the loader's C ABI with RTLD_NOLOAD and must
 # report "unavailable" (and refuse every call) when the cdylib is not loaded, which is the host's
 # case. This is the fail-closed contract, so it is pinned here.

@@ -77,6 +77,7 @@ set(RUSTYLOADER_SOURCES
         src/pl/menu/MenuHost.cpp
         src/pl/menu/MenuJni.cpp
         src/pl/replay/ReplayArchive.cpp
+        src/pl/replay/CameraPath.cpp
         src/pl/replay/ReplayRecorder.cpp
         src/pl/replay/ReplayPacketTable.cpp
         src/pl/replay/PacketSeam.cpp
