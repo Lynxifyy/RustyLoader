@@ -52,6 +52,15 @@ struct MenuState {
    */
   float dragOffsetX = 0.0f;
   float dragOffsetY = 0.0f;
+  /**
+   * The eased offset the panel is actually drawn at, plus the spring velocity. `dragOffset*` is the
+   * target the pointer pushes toward; these ease toward it each frame so a fast drag has weight and
+   * a release settles with a slight overshoot instead of snapping.
+   */
+  float visualDragX = 0.0f;
+  float visualDragY = 0.0f;
+  float dragVelX = 0.0f;
+  float dragVelY = 0.0f;
   /** True while a controller is connected. The Controller tab only exists while this is true. */
   bool controllerConnected = false;
   /** The active controller profile name, pushed by the launcher ("" when unknown). */

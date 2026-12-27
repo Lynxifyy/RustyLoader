@@ -986,6 +986,8 @@ void SettingsTab(ImVec2 o, MenuState &s, const MenuActions &actions) {
   if (ui::GlassButton("pos_reset", "Centre the panel", {cw - 44, 36}, false)) {
     s.dragOffsetX = 0.0f;
     s.dragOffsetY = 0.0f;
+    s.dragVelX = 0.0f;
+    s.dragVelY = 0.0f;
   }
 
   // ---- Colour maker -------------------------------------------------------------------------
@@ -1077,7 +1079,18 @@ void RenderMenu(MenuState &s, const MenuActions &actions, ImVec2 display) {
   const float limitY = std::max(0.0f, baseY);
   s.dragOffsetX = std::max(-limitX, std::min(limitX, s.dragOffsetX));
   s.dragOffsetY = std::max(-limitY, std::min(limitY, s.dragOffsetY));
-  const ImVec2 o{baseX + s.dragOffsetX, baseY + s.dragOffsetY};
+  // Critically-damped spring: the drawn offset eases toward the drag target so a fast drag has
+  // weight and a release settles instead of snapping. The timestep is clamped so a stalled frame
+  // cannot make the spring explode, and the target (not the visual offset) is what is clamped to
+  // the display above, so the resting panel always stays reachable.
+  const float dt = std::min(ImGui::GetIO().DeltaTime, 0.05f);
+  const float kStiffness = 220.0f;
+  const float kDamping = 22.0f;
+  s.dragVelX += ((s.dragOffsetX - s.visualDragX) * kStiffness - s.dragVelX * kDamping) * dt;
+  s.dragVelY += ((s.dragOffsetY - s.visualDragY) * kStiffness - s.dragVelY * kDamping) * dt;
+  s.visualDragX += s.dragVelX * dt;
+  s.visualDragY += s.dragVelY * dt;
+  const ImVec2 o{baseX + s.visualDragX, baseY + s.visualDragY};
   // The menu's glass panel is drawn straight over the game. There is deliberately no full-screen
   // scrim behind it: the panel is opaque enough to read against the world, and the scrim dimmed the
   // game for no benefit on a phone-sized display.
