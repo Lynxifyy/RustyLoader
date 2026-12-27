@@ -98,11 +98,13 @@ void Header(ImVec2 o, MenuState &s, const MenuActions &actions) {
   // left it pinned against an edge. The grip is small and only starts a drag after a real move.
   ui::DrawIcon(Icon::Dots, {x + 8, o.y + 31}, 14, theme::colour::Text3());
   ImGui::SetCursorScreenPos({x + 1, o.y + 20});
-  ImGui::InvisibleButton("##menu_drag", ImVec2(22, 22));
-  if (ImGui::IsItemActive() && ImGui::IsMouseDragging(0, 18.0f)) {
+  // Expand the drag handle across the unused header strip and lower threshold for touch.
+  ImGui::SetCursorScreenPos({o.x + 12, o.y + 8});
+  ImGui::InvisibleButton("##menu_drag", ImVec2(std::max(80.0f, (kSize.x - 108.0f * static_cast<float>(VisibleTabs(s).size())) * 0.5f - 16.0f), 48.0f));
+  if (ImGui::IsItemActive() && ImGui::IsMouseDragging(0, 6.0f)) {
     const ImVec2 delta = ImGui::GetIO().MouseDelta;
-    s.dragOffsetX += std::max(-80.0f, std::min(80.0f, delta.x));
-    s.dragOffsetY += std::max(-80.0f, std::min(80.0f, delta.y));
+    s.dragOffsetX += std::max(-120.0f, std::min(120.0f, delta.x));
+    s.dragOffsetY += std::max(-120.0f, std::min(120.0f, delta.y));
   }
 
   const std::vector<MenuTab> tabs = VisibleTabs(s);
@@ -121,8 +123,10 @@ void Header(ImVec2 o, MenuState &s, const MenuActions &actions) {
   const float barWidth = tabWidth * static_cast<float>(tabs.size());
   At(o, (kSize.x - barWidth) * 0.5f, 14);
   int selected = current;
+  // Do not hard-disable the Replay tab (pass -1 instead of replayIndex).
+  (void)replayIndex;
   if (ui::TabBar("tabs", labels, icons, static_cast<int>(tabs.size()), &selected, tabWidth,
-                 replayIndex)) {
+                 -1)) {
     s.tab = tabs[static_cast<std::size_t>(selected)];
   }
   At(o, kSize.x - 52, 16);
