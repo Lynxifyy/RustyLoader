@@ -59,7 +59,7 @@ static CosmeticApiMirror CompleteApi() {
 
 int main() {
     // --- The ABI numbers the library reports are pinned ---
-    expect(kHostCosmeticAbiVersion == 1, "the mirrored ABI version is 1");
+    expect(kHostCosmeticAbiVersion == 2, "the mirrored ABI version is 2");
 
     // --- The mirror check is exact and refuses an unresolved reading ---
     CosmeticAbi good{sizeof(CosmeticApiMirror), kHostCosmeticAbiVersion};

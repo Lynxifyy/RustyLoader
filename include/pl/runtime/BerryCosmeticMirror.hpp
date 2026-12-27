@@ -163,6 +163,11 @@ struct CosmeticApiMirror {
                                           const PlayerModelBoneReaderMirror *reader);
     void (*clear_player_model_hook)(void);
     std::int32_t (*has_player_model_hook)(void);
+
+    // ABI 2: load one `.caramelcos` (`CMCS`) blob; BerryAPI owns the parsing.
+    std::int32_t (*load_caramelcos)(const std::uint8_t *data, std::size_t size,
+                                    std::uint64_t *out_geometry,
+                                    std::uint64_t *out_texture);
 };
 
 /** The `size`/`abi_version` a host reads from BerryAPI before it uses the surface. */
@@ -177,7 +182,7 @@ struct CosmeticAbi {
  * <p>Must equal `BERRY_COSMETIC_ABI_VERSION` in the library. `CosmeticMirrorMatches` compares the
  * two, so a bump on either side is caught before a pointer is called.
  */
-constexpr std::uint32_t kHostCosmeticAbiVersion = 1;
+constexpr std::uint32_t kHostCosmeticAbiVersion = 2;
 
 /**
  * @brief The `sizeof` values this layout produces, pinned at compile time.
@@ -194,8 +199,8 @@ static_assert(sizeof(CosmeticBoneTransformMirror) == 44,
               "CosmeticBoneTransformMirror must match BerryAPI's BerryCosmeticBoneTransformC layout");
 static_assert(sizeof(PlayerModelBoneReaderMirror) == 32,
               "PlayerModelBoneReaderMirror must match BerryAPI's BerryPlayerModelBoneReaderC layout");
-static_assert(sizeof(CosmeticApiMirror) == 160,
-              "CosmeticApiMirror must match BerryAPI's BerryCosmeticApi (ABI 1) layout");
+static_assert(sizeof(CosmeticApiMirror) == 168,
+              "CosmeticApiMirror must match BerryAPI's BerryCosmeticApi (ABI 2) layout");
 
 /**
  * @brief Whether the host's mirrored struct matches the library's.
