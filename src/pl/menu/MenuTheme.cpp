@@ -204,19 +204,21 @@ void ApplyAppearance() {
   a.textMode = Clamp(a.textMode, 0, 2);
   a.fontScale = std::max(0.8f, std::min(1.4f, a.fontScale));
   a.menuScale = std::max(0.75f, std::min(1.25f, a.menuScale));
+  a.cornerRadius = Clamp(a.cornerRadius, 8, 24);
   if (std::abs(a.fontScale - g_appliedFontScale) > 0.001f) g_fontRebuildRequested = true;
   ApplyStyle(); // no-op until a context exists; the tokens themselves are read live
 }
 
 std::string EncodeAppearance() {
-  char buffer[128];
+  char buffer[160];
   std::snprintf(buffer, sizeof buffer,
-                "accent=%06X;panel=%06X;glass=%d;on=%d;text=%d;fs=%g;ms=%g",
+                "accent=%06X;panel=%06X;glass=%d;on=%d;text=%d;fs=%g;ms=%g;cr=%d;shd=%d",
                 static_cast<unsigned>(g_appearance.accentRgb & 0xFFFFFFu),
                 static_cast<unsigned>(g_appearance.panelRgb & 0xFFFFFFu), g_appearance.glassPercent,
                 g_appearance.glassOn ? 1 : 0, g_appearance.textMode,
                 static_cast<double>(g_appearance.fontScale),
-                static_cast<double>(g_appearance.menuScale));
+                static_cast<double>(g_appearance.menuScale), g_appearance.cornerRadius,
+                g_appearance.textShadow ? 1 : 0);
   return buffer;
 }
 
@@ -251,6 +253,12 @@ bool DecodeAppearance(const std::string &text) {
       const float v = std::strtof(value.c_str(), &fend);
       if (fend == value.c_str()) continue;
       (key == "fs" ? next.fontScale : next.menuScale) = v;
+      any = true;
+    } else if (key == "cr" || key == "shd") {
+      const long v = std::strtol(value.c_str(), &tail, 10);
+      if (tail == value.c_str()) continue;
+      if (key == "cr") next.cornerRadius = static_cast<int>(v);
+      if (key == "shd") next.textShadow = v != 0;
       any = true;
     }
   }

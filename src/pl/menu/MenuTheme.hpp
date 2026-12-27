@@ -33,6 +33,8 @@ struct Appearance {
   int textMode = 0;                   ///< 0 auto, 1 light, 2 dark.
   float fontScale = 1.0f;             ///< 0.8 .. 1.4; a change rebuilds the font atlas next frame.
   float menuScale = 1.0f;             ///< 0.75 .. 1.25; the whole panel's on-screen size.
+  int cornerRadius = 16;              ///< 8 .. 24; panels, cards and buttons.
+  bool textShadow = false;            ///< Subtle dark 1px offset behind the menu's text.
 };
 
 /** The live settings. Render thread. */

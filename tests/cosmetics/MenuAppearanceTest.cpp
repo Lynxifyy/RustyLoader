@@ -43,7 +43,8 @@ int main() {
   ap.glassPercent = 70;
   ap.textMode = 1;
   const std::string saved = theme::EncodeAppearance();
-  expect(saved == "accent=F5A742;panel=101820;glass=70;on=1;text=1;fs=1;ms=1", "the saved form is stable");
+  expect(saved == "accent=F5A742;panel=101820;glass=70;on=1;text=1;fs=1;ms=1;cr=16;shd=0",
+         "the saved form is stable");
   ap = theme::Appearance{};
   expect(theme::DecodeAppearance(saved), "a saved form decodes");
   expect(ap.accentRgb == 0xF5A742 && ap.panelRgb == 0x101820 && ap.glassOn && ap.glassPercent == 70 &&
@@ -60,6 +61,16 @@ int main() {
          "font and menu scale survive the round trip");
   expect(theme::DecodeAppearance("fs=9;ms=0.1"), "an out-of-range scale still decodes");
   expect(ap.fontScale == 1.4f && ap.menuScale == 0.75f, "an out-of-range scale is clamped");
+
+  // Corner radius and text shadow round-trip, and a damaged radius is clamped to its usable range.
+  ap.cornerRadius = 20;
+  ap.textShadow = true;
+  const std::string rounded = theme::EncodeAppearance();
+  ap = theme::Appearance{};
+  expect(theme::DecodeAppearance(rounded), "a rounded form decodes");
+  expect(ap.cornerRadius == 20 && ap.textShadow, "corner radius and text shadow survive the round trip");
+  expect(theme::DecodeAppearance("cr=99;shd=0"), "an out-of-range radius still decodes");
+  expect(ap.cornerRadius == 24, "an out-of-range radius is clamped");
 
   // Clamps: a damaged file must not produce nonsense.
   expect(theme::DecodeAppearance("glass=999;text=7;accent=1FFFFFFF"), "out-of-range values still decode");

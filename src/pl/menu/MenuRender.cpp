@@ -33,6 +33,9 @@ const ImVec2 kSize(1040, 580);
 ImDrawList *DL() { return ImGui::GetWindowDrawList(); }
 void At(ImVec2 o, float x, float y) { ImGui::SetCursorScreenPos({o.x + x, o.y + y}); }
 
+/// The player's corner-radius setting, as the radius every panel, card and button uses.
+float CornerRadius() { return static_cast<float>(theme::GetAppearance().cornerRadius); }
+
 void Txt(ImVec2 o, float x, float y, const char *t, bool strong = true) {
   ui::TextAt({o.x + x, o.y + y}, strong ? theme::GetFonts().bodyMedium : theme::GetFonts().body,
              strong ? theme::colour::Text() : theme::colour::Text2(), t);
@@ -178,7 +181,7 @@ void RiskWarningModal(ImVec2 o, ImVec2 display, MenuState &s, const MenuActions 
   DL()->AddRectFilled({0, 0}, display, IM_COL32(3, 7, 20, 180));
   const ImVec2 a{o.x + (kSize.x - 520) * 0.5f, o.y + 100};
   const ImVec2 b{a.x + 520, a.y + 300};
-  ui::Glass(a, b, 20, true, IM_COL32(120, 150, 255, 18));
+  ui::Glass(a, b, CornerRadius(), true, IM_COL32(120, 150, 255, 18));
   ui::TextAt({a.x + 28, a.y + 44}, theme::GetFonts().title, theme::colour::Text(),
              "USE AT YOUR OWN RISK");
   ui::TextAt({a.x + 28, a.y + 92}, theme::GetFonts().body, theme::colour::Text2(),
@@ -212,7 +215,7 @@ void ModuleSettingsPanel(ImVec2 o, ImVec2 display, MenuState &s, const MenuActio
   // Opaque backing: the module cards behind the panel used to read straight through it, so their
   // titles and switches sat on top of the options.
   DL()->AddRectFilled(a, b, IM_COL32(9, 14, 34, 238), 20);
-  ui::Glass(a, b, 20, true, IM_COL32(120, 150, 255, 18));
+  ui::Glass(a, b, CornerRadius(), true, IM_COL32(120, 150, 255, 18));
   auto at = [&](float x, float y) { ImGui::SetCursorScreenPos({a.x + x, a.y + y}); };
 
   if (s.settingsModule < 0 || s.settingsModule >= static_cast<int>(s.modules.size())) {
@@ -349,7 +352,7 @@ void DrawLastWorld(ImVec2 o, const MenuState &s) {
   const ImVec2 a{gridRight + 14, o.y + 124};
   const ImVec2 b{o.x + kSize.x - 18, o.y + kSize.y - 18};
   if (b.x - a.x < 120) return; // no room on a very narrow layout
-  ui::Glass(a, b, 16, false);
+  ui::Glass(a, b, CornerRadius(), false);
   ui::TextAt({a.x + 16, a.y + 20}, theme::GetFonts().bodyMedium, theme::colour::Text2(), "LAST WORLD");
 
   const LastWorldCard &w = s.lastWorld;
@@ -502,7 +505,7 @@ void ModsTab(ImVec2 o, ImVec2 display, MenuState &s, const MenuActions &actions)
       MenuModuleRow &m = s.modules[static_cast<std::size_t>(rows[n])];
       const bool unavailable = !m.unavailableReason.empty();
 
-      ui::Glass(a, b, 16, true);
+      ui::Glass(a, b, CornerRadius(), true);
       const ImVec2 ic{(a.x + b.x) * 0.5f, a.y + 42};
       DL()->AddRectFilled({ic.x - 26, ic.y - 26}, {ic.x + 26, ic.y + 26}, IM_COL32(74, 120, 255, 46),
                           14);
@@ -615,9 +618,9 @@ void ReplayTab(ImVec2 o, MenuState &s) {
 
   const ImVec2 l{o.x + 28, o.y + 84};
   const float lw = 600;
-  ui::Glass(l, {l.x + lw, o.y + kSize.y - 28}, 16, false);
+  ui::Glass(l, {l.x + lw, o.y + kSize.y - 28}, CornerRadius(), false);
   const ImVec2 r{l.x + lw + 24, l.y};
-  ui::Glass(r, {o.x + kSize.x - 28, o.y + kSize.y - 28}, 16, false);
+  ui::Glass(r, {o.x + kSize.x - 28, o.y + kSize.y - 28}, CornerRadius(), false);
 
   Title(l, 22, 30, "Recordings");
   ImGui::SetCursorScreenPos({l.x + lw - 198, l.y + 14});
@@ -710,7 +713,7 @@ const char *CosmeticCategoryLabel(const std::string &category) {
 
 void StudioTab(ImVec2 o, MenuState &s, const MenuActions &actions) {
   const ImVec2 l{o.x + 28, o.y + 84};
-  ui::Glass(l, {l.x + 300, o.y + kSize.y - 28}, 16, false);
+  ui::Glass(l, {l.x + 300, o.y + kSize.y - 28}, CornerRadius(), false);
   Title(l, 22, 30, "Equipped");
 
   const MenuCosmeticRow *cape = nullptr;
@@ -776,7 +779,7 @@ void StudioTab(ImVec2 o, MenuState &s, const MenuActions &actions) {
     ImGui::SetCursorPos({0, n * rowH});
     const ImVec2 a = ImGui::GetCursorScreenPos();
     const ImVec2 b{a.x + listSize.x - 24, a.y + rowH - 8};
-    ui::Glass(a, b, 12, false);
+    ui::Glass(a, b, CornerRadius(), false);
     ui::TextAt({a.x + 14, a.y + 18}, theme::GetFonts().bodyMedium, theme::colour::Text(),
                c.name.c_str());
     ui::TextAt({a.x + 14, a.y + 37}, theme::GetFonts().body, theme::colour::Text3(),
@@ -803,8 +806,8 @@ void StudioTab(ImVec2 o, MenuState &s, const MenuActions &actions) {
 void ControllerTab(ImVec2 o, MenuState &s, const MenuActions &a) {
   const float cw = (kSize.x - 84) * 0.5f;
   const ImVec2 l{o.x + 28, o.y + 84}, r{l.x + cw + 28, l.y};
-  ui::Glass(l, {l.x + cw, o.y + kSize.y - 28}, 16, false);
-  ui::Glass(r, {r.x + cw, o.y + kSize.y - 28}, 16, false);
+  ui::Glass(l, {l.x + cw, o.y + kSize.y - 28}, CornerRadius(), false);
+  ui::Glass(r, {r.x + cw, o.y + kSize.y - 28}, CornerRadius(), false);
 
   Title(l, 22, 30, "Controller");
   ui::TextAt({l.x + 22, l.y + 82}, theme::GetFonts().body, theme::colour::Text2(), "Status");
@@ -868,8 +871,8 @@ void ControllerTab(ImVec2 o, MenuState &s, const MenuActions &a) {
 void VoiceTab(ImVec2 o, MenuState &s, const MenuActions &actions) {
   const float cw = (kSize.x - 84) * 0.5f;
   const ImVec2 l{o.x + 28, o.y + 84}, r{l.x + cw + 28, l.y};
-  ui::Glass(l, {l.x + cw, o.y + kSize.y - 28}, 16, false);
-  ui::Glass(r, {r.x + cw, o.y + kSize.y - 28}, 16, false);
+  ui::Glass(l, {l.x + cw, o.y + kSize.y - 28}, CornerRadius(), false);
+  ui::Glass(r, {r.x + cw, o.y + kSize.y - 28}, CornerRadius(), false);
   const float iw = cw - 44;
 
   Title(l, 22, 30, "Connection");
@@ -917,8 +920,8 @@ void SettingsTab(ImVec2 o, MenuState &s, const MenuActions &actions) {
   theme::Appearance &ap = theme::GetAppearance();
   const float cw = (kSize.x - 84) * 0.5f;
   const ImVec2 l{o.x + 28, o.y + 84}, r{l.x + cw + 28, l.y};
-  ui::Glass(l, {l.x + cw, o.y + kSize.y - 28}, 16, false);
-  ui::Glass(r, {r.x + cw, o.y + kSize.y - 28}, 16, false);
+  ui::Glass(l, {l.x + cw, o.y + kSize.y - 28}, CornerRadius(), false);
+  ui::Glass(r, {r.x + cw, o.y + kSize.y - 28}, CornerRadius(), false);
   const ImFont *body = theme::GetFonts().body;
   bool changed = false;
 
@@ -1011,8 +1014,9 @@ void SettingsTab(ImVec2 o, MenuState &s, const MenuActions &actions) {
   float *channels[] = {&h, &sat, &val};
   bool colourEdited = false;
   for (int i = 0; i < 3; ++i) {
-    ui::TextAt({r.x + 22, r.y + 128 + i * 62}, const_cast<ImFont *>(body), theme::colour::Text(), sliderLabels[i]);
-    ImGui::SetCursorScreenPos({r.x + 22, r.y + 148 + i * 62});
+    ui::TextAt({r.x + 22, r.y + 124 + i * 56}, const_cast<ImFont *>(body), theme::colour::Text(),
+               sliderLabels[i]);
+    ImGui::SetCursorScreenPos({r.x + 22, r.y + 144 + i * 56});
     ImGui::PushItemWidth(cw - 44);
     char id[8];
     std::snprintf(id, sizeof id, "hsv%d", i);
@@ -1030,7 +1034,7 @@ void SettingsTab(ImVec2 o, MenuState &s, const MenuActions &actions) {
   }
 
   // Preview: the swatch, its hex value, and the text colour the menu will use on this panel.
-  const ImVec2 pa{r.x + 22, r.y + 340}, pb{r.x + cw - 22, r.y + 420};
+  const ImVec2 pa{r.x + 22, r.y + 292}, pb{r.x + cw - 22, r.y + 360};
   ImDrawList *d = DL();
   d->AddRectFilled(pa, pb, IM_COL32((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, 255), 12);
   d->AddRect(pa, pb, theme::colour::White(60), 12, 0, 1.0f);
@@ -1039,6 +1043,21 @@ void SettingsTab(ImVec2 o, MenuState &s, const MenuActions &actions) {
   ui::TextAt({pa.x + 16, pa.y + 14}, theme::GetFonts().bodyBold, theme::colour::Text(), hex);
   ui::TextAt({pa.x + 16, pa.y + 44}, const_cast<ImFont *>(body), theme::colour::Text2(),
              "Sample text on this panel");
+
+  // Text shadow and corner radius, saved with the appearance like the rest of the settings.
+  ui::TextAt({r.x + 22, r.y + 376}, const_cast<ImFont *>(body), theme::colour::Text(), "Text shadow");
+  ImGui::SetCursorScreenPos({r.x + cw - 62, r.y + 364});
+  if (ui::Toggle("tshadow", &ap.textShadow)) changed = true;
+
+  ui::TextAt({r.x + 22, r.y + 414}, const_cast<ImFont *>(body), theme::colour::Text(), "Corner radius");
+  ImGui::SetCursorScreenPos({r.x + 22, r.y + 432});
+  float radius = static_cast<float>(ap.cornerRadius);
+  ImGui::PushItemWidth(cw - 44);
+  if (ui::Slider("corner_radius", &radius, 8.0f, 24.0f, cw - 44)) {
+    ap.cornerRadius = static_cast<int>(radius + 0.5f);
+    changed = true;
+  }
+  ImGui::PopItemWidth();
 
   if (changed) theme::ApplyAppearance(); // live: every token is read from the appearance
   // Save once the finger lifts, so dragging a slider does not send an event per frame.
@@ -1093,7 +1112,7 @@ void RenderMenu(MenuState &s, const MenuActions &actions, ImVec2 display) {
   // The menu's glass panel is drawn straight over the game. There is deliberately no full-screen
   // scrim behind it: the panel is opaque enough to read against the world, and the scrim dimmed the
   // game for no benefit on a phone-sized display.
-  ui::Glass(o, {o.x + kSize.x, o.y + kSize.y}, 18, true, IM_COL32(120, 150, 255, 14));
+  ui::Glass(o, {o.x + kSize.x, o.y + kSize.y}, CornerRadius(), true, IM_COL32(120, 150, 255, 14));
   // The Controller tab disappears the moment the pad does, so a stale selection must not leave the
   // menu on a tab that no longer exists.
   if (!s.controllerConnected && s.tab == MenuTab::Controller) s.tab = MenuTab::Mods;
@@ -1131,7 +1150,7 @@ void RenderMenu(MenuState &s, const MenuActions &actions, ImVec2 display) {
     // Fade out over the last third of a second so the notice does not vanish abruptly.
     const float a = std::min(1.0f, s.toastTimer / 0.35f);
     const int alpha = static_cast<int>(255.0f * a);
-    ui::Glass({x, y}, {x + w, y + 40}, 12, true, IM_COL32(40, 60, 120, static_cast<int>(200.0f * a)));
+    ui::Glass({x, y}, {x + w, y + 40}, CornerRadius(), true, IM_COL32(40, 60, 120, static_cast<int>(200.0f * a)));
     ui::TextAt({x + w * 0.5f, y + 20}, theme::GetFonts().bodyBold,
                IM_COL32(255, 255, 255, alpha), msg, true);
   }

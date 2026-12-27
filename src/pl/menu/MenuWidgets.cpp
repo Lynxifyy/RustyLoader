@@ -63,6 +63,11 @@ void TextAt(ImVec2 p, ImFont *font, ImU32 c, const char *t, bool cx, bool cy) {
   const ImVec2 s = ImGui::CalcTextSize(t);
   if (cx) p.x -= s.x * 0.5f;
   if (cy) p.y -= s.y * 0.5f;
+  // The optional text shadow is drawn under the main pass so nothing overlaps a bright scene-made
+  // glyph with a hard edge; a 1px dark offset is enough to lift the text off the game.
+  if (theme::GetAppearance().textShadow) {
+    DL()->AddText(ImVec2(p.x + 1.0f, p.y + 1.0f), IM_COL32(3, 6, 18, 120), t);
+  }
   DL()->AddText(p, c, t);
   ImGui::PopFont();
 }
@@ -246,7 +251,7 @@ bool PrimaryButton(const char *id, const char *label, ImVec2 size, Tone tone) {
   const bool clicked = Hit(id, p, size, &hov, &held);
   const float h = Anim(ImGui::GetID(id), hov ? 1.0f : 0.0f);
   ImDrawList *d = DL();
-  const float r = size.y / 2.6f;
+  const float r = std::min(static_cast<float>(theme::GetAppearance().cornerRadius), size.y / 2.6f);
   ImU32 top, bot, on = theme::colour::White(255);
   switch (tone) {
   case Tone::Green: top = theme::colour::GreenLight(); bot = theme::colour::GreenDark();
@@ -273,7 +278,8 @@ bool GlassButton(const char *id, const char *label, ImVec2 size, bool danger, bo
   const bool clicked = Hit(id, p, size, &hov, &held);
   const float h = Anim(ImGui::GetID(id), hov ? 1.0f : 0.0f);
   ImDrawList *d = DL();
-  const float r = ImMin(12.0f, size.y / 2.4f);
+  const float r =
+      std::min(static_cast<float>(theme::GetAppearance().cornerRadius), size.y / 2.4f);
   const ImU32 t = danger ? theme::colour::Red()
                          : (active ? theme::colour::Blue() : theme::colour::White(255));
   const ImU32 fg = danger ? theme::colour::Red() : theme::colour::Text();
