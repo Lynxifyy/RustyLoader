@@ -519,6 +519,14 @@ bool RegisterFont(theme::FontRole role, const void *data, int size) {
   return theme::AddFont(role, data, size, px);
 }
 
+bool RegisterFontAlt(theme::FontRole role, const void *data, int size) {
+  const float px = role == theme::FontRole::BodyBold ? 13.0f
+                   : role == theme::FontRole::Title  ? 19.0f
+                   : role == theme::FontRole::Display ? 17.0f
+                                                     : 15.0f;
+  return theme::AddFontAlt(role, data, size, px);
+}
+
 std::vector<MenuEvent> DrainEvents() {
   std::lock_guard<std::mutex> lock(g_mutex);
   std::vector<MenuEvent> out;

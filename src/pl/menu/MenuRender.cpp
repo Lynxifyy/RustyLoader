@@ -962,6 +962,11 @@ void SettingsTab(ImVec2 o, MenuState &s, const MenuActions &actions) {
   static const char *kModes[] = {"Auto", "Light", "Dark"};
   if (ui::Segmented("tmode", kModes, 3, &ap.textMode, 78)) changed = true;
 
+  ui::TextAt({l.x + 22, l.y + 286}, const_cast<ImFont *>(body), theme::colour::Text(), "Font family");
+  ImGui::SetCursorScreenPos({l.x + cw - 22 - 2 * 100 - 8, l.y + 276});
+  static const char *kFamilies[] = {"Default", "Minecraft"};
+  if (ui::Segmented("ffam", kFamilies, 2, &ap.fontFamily, 100)) changed = true;
+
   ImGui::SetCursorScreenPos({l.x + 22, l.y + 316});
   if (ui::PrimaryButton("hud_edit", "Edit HUD layout", {cw - 44, 40}, Tone::Green) && actions.onEditHud) {
     actions.onEditHud();

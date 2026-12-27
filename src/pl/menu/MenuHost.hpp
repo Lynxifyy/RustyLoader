@@ -202,6 +202,9 @@ bool IsOpen();
 /** @brief Registers a font face for one role, from memory. Launcher thread, before the first frame. */
 bool RegisterFont(theme::FontRole role, const void *data, int size);
 
+/** Registers a face for the alternate ("Minecraft") family, under the same role/pixel-size layout. */
+bool RegisterFontAlt(theme::FontRole role, const void *data, int size);
+
 /** @brief Drains the interactions the menu raised this frame. Launcher thread. */
 std::vector<MenuEvent> DrainEvents();
 

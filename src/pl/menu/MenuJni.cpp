@@ -294,4 +294,18 @@ Java_org_chimeramc_client_preloader_PreloaderMenu_nativeRegisterFont(JNIEnv *env
   return pl::menu::RegisterFont(fontRole, bytes.data(), length) ? JNI_TRUE : JNI_FALSE;
 }
 
+JNIEXPORT jboolean JNICALL
+Java_org_chimeramc_client_preloader_PreloaderMenu_nativeRegisterFontAlt(JNIEnv *env, jclass,
+                                                                        jint role,
+                                                                        jbyteArray data) {
+  if (data == nullptr) return JNI_FALSE;
+  const jsize length = env->GetArrayLength(data);
+  if (length <= 0) return JNI_FALSE;
+  std::vector<unsigned char> bytes(static_cast<std::size_t>(length));
+  env->GetByteArrayRegion(data, 0, length,
+                          reinterpret_cast<jbyte *>(bytes.data()));
+  const auto fontRole = static_cast<pl::menu::theme::FontRole>(role);
+  return pl::menu::RegisterFontAlt(fontRole, bytes.data(), length) ? JNI_TRUE : JNI_FALSE;
+}
+
 } // extern "C"

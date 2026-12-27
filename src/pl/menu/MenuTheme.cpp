@@ -30,6 +30,7 @@ struct PendingFont {
   const unsigned char *data;
   int size;
   float pixelSize;
+  bool alt = false; ///< Belongs to the alternate family bank rather than the default one.
 };
 
 /** Session-lifetime copies of every registered face; ImGui reads them when it builds the atlas. */
@@ -37,8 +38,9 @@ std::vector<std::vector<unsigned char>> g_fontStorage;
 std::vector<PendingFont> g_pendingFonts;
 
 /**
- * A face kept for the whole session so the atlas can be rebuilt at a new scale without the launcher
- * re-sending the bytes. One per role; a re-registration of the same role replaces the entry.
+ * A face kept for the whole session so the atlas can be rebuilt at a new scale or family without
+ * the launcher re-sending the bytes. One per role; a re-registration of the same role replaces the
+ * entry.
  */
 struct FontRegistration {
   FontRole role;
@@ -47,8 +49,12 @@ struct FontRegistration {
   float basePixelSize;
 };
 std::vector<FontRegistration> g_registrations;
+/// The alternate family's registrations, one per role, set up through {@link AddFontAlt}.
+std::vector<FontRegistration> g_altRegistrations;
 /// The font scale the live atlas was built at; a mismatch is what triggers a rebuild.
 float g_appliedFontScale = 1.0f;
+/// The family the live atlas was built with; a mismatch is what triggers a rebuild.
+int g_appliedFontFamily = 0;
 bool g_fontRebuildRequested = false;
 
 void UpsertRegistration(FontRole role, const unsigned char *data, int size, float basePixelSize) {
@@ -61,6 +67,18 @@ void UpsertRegistration(FontRole role, const unsigned char *data, int size, floa
     }
   }
   g_registrations.push_back({role, data, size, basePixelSize});
+}
+
+void UpsertAltRegistration(FontRole role, const unsigned char *data, int size, float basePixelSize) {
+  for (FontRegistration &r : g_altRegistrations) {
+    if (r.role == role) {
+      r.data = data;
+      r.size = size;
+      r.basePixelSize = basePixelSize;
+      return;
+    }
+  }
+  g_altRegistrations.push_back({role, data, size, basePixelSize});
 }
 
 /// The role a loaded pointer belongs to, so a later AddFont for the same role is a no-op.
@@ -103,6 +121,8 @@ bool ApplyFont(FontRole role, const unsigned char *data, int size, float pixelSi
 
 } // namespace
 
+Appearance g_appearance;
+
 bool AddFont(FontRole role, const void *data, int size, float pixelSize) {
   if (data == nullptr || size <= 0) return false;
   // Copy first: on device the caller's bytes are a JNI temporary that dies with the call, while
@@ -112,17 +132,35 @@ bool AddFont(FontRole role, const void *data, int size, float pixelSize) {
   const unsigned char *copy = g_fontStorage.back().data();
   UpsertRegistration(role, copy, size, pixelSize);
   if (ImGui::GetCurrentContext() == nullptr) {
-    g_pendingFonts.push_back({role, copy, size, pixelSize});
+    g_pendingFonts.push_back({role, copy, size, pixelSize, false});
     return true;
   }
   return ApplyFont(role, copy, size, pixelSize);
+}
+
+bool AddFontAlt(FontRole role, const void *data, int size, float pixelSize) {
+  if (data == nullptr || size <= 0) return false;
+  const auto *bytes = static_cast<const unsigned char *>(data);
+  g_fontStorage.emplace_back(bytes, bytes + size);
+  const unsigned char *copy = g_fontStorage.back().data();
+  UpsertAltRegistration(role, copy, size, pixelSize);
+  if (ImGui::GetCurrentContext() == nullptr) {
+    g_pendingFonts.push_back({role, copy, size, pixelSize, true});
+    return true;
+  }
+  // The alternate family only becomes the visible face through RebuildFontsIntoAtlas (which the
+  // family switch triggers on the next frame boundary); a registration arriving with a live context
+  // while family 0 is active must not overwrite the default face.
+  if (g_appearance.fontFamily == 1) return ApplyFont(role, copy, size, pixelSize);
+  return true;
 }
 
 void ApplyPendingFonts() {
   if (g_pendingFonts.empty()) return;
   if (ImGui::GetCurrentContext() == nullptr) return;
   for (const PendingFont &pending : g_pendingFonts) {
-    ApplyFont(pending.role, pending.data, pending.size, pending.pixelSize);
+    const bool active = pending.alt ? g_appearance.fontFamily == 1 : g_appearance.fontFamily != 1;
+    if (active) ApplyFont(pending.role, pending.data, pending.size, pending.pixelSize);
   }
   g_pendingFonts.clear();
 }
@@ -148,7 +186,6 @@ Fonts LoadFonts(const char *assetDir) {
 // ---- Appearance ---------------------------------------------------------------------------------
 namespace {
 
-Appearance g_appearance;
 
 int Chan(std::uint32_t rgb, int shift) { return static_cast<int>((rgb >> shift) & 0xFFu); }
 
@@ -205,20 +242,24 @@ void ApplyAppearance() {
   a.fontScale = std::max(0.8f, std::min(1.4f, a.fontScale));
   a.menuScale = std::max(0.75f, std::min(1.25f, a.menuScale));
   a.cornerRadius = Clamp(a.cornerRadius, 8, 24);
-  if (std::abs(a.fontScale - g_appliedFontScale) > 0.001f) g_fontRebuildRequested = true;
+  a.fontFamily = (a.fontFamily == 1) ? 1 : 0;
+  if (std::abs(a.fontScale - g_appliedFontScale) > 0.001f ||
+      a.fontFamily != g_appliedFontFamily) {
+    g_fontRebuildRequested = true;
+  }
   ApplyStyle(); // no-op until a context exists; the tokens themselves are read live
 }
 
 std::string EncodeAppearance() {
-  char buffer[160];
+  char buffer[192];
   std::snprintf(buffer, sizeof buffer,
-                "accent=%06X;panel=%06X;glass=%d;on=%d;text=%d;fs=%g;ms=%g;cr=%d;shd=%d",
+                "accent=%06X;panel=%06X;glass=%d;on=%d;text=%d;fs=%g;ms=%g;cr=%d;shd=%d;ff=%d",
                 static_cast<unsigned>(g_appearance.accentRgb & 0xFFFFFFu),
                 static_cast<unsigned>(g_appearance.panelRgb & 0xFFFFFFu), g_appearance.glassPercent,
                 g_appearance.glassOn ? 1 : 0, g_appearance.textMode,
                 static_cast<double>(g_appearance.fontScale),
                 static_cast<double>(g_appearance.menuScale), g_appearance.cornerRadius,
-                g_appearance.textShadow ? 1 : 0);
+                g_appearance.textShadow ? 1 : 0, g_appearance.fontFamily);
   return buffer;
 }
 
@@ -260,6 +301,11 @@ bool DecodeAppearance(const std::string &text) {
       if (key == "cr") next.cornerRadius = static_cast<int>(v);
       if (key == "shd") next.textShadow = v != 0;
       any = true;
+    } else if (key == "ff") {
+      const long v = std::strtol(value.c_str(), &tail, 10);
+      if (tail == value.c_str()) continue;
+      next.fontFamily = static_cast<int>(v);
+      any = true;
     }
   }
   if (!any) return false;
@@ -276,18 +322,24 @@ bool TakeFontRebuildRequest() {
 
 bool RebuildFontsIntoAtlas() {
   if (ImGui::GetCurrentContext() == nullptr) return false;
-  if (g_registrations.empty()) return false;
   ImGuiIO &io = ImGui::GetIO();
   if (io.Fonts == nullptr) return false;
+  // The alternate family applies when it is selected and at least one of its faces was registered;
+  // otherwise (no alternate shipped) the default family is kept, which is the fail-closed case.
+  const std::vector<FontRegistration> &source =
+      g_appearance.fontFamily == 1 && !g_altRegistrations.empty() ? g_altRegistrations
+                                                                  : g_registrations;
+  if (source.empty()) return false;
   const float scale = std::max(0.8f, std::min(1.4f, g_appearance.fontScale));
   io.Fonts->Clear();
   g_fonts = Fonts{};
   io.FontDefault = nullptr;
-  for (const FontRegistration &reg : g_registrations) {
+  for (const FontRegistration &reg : source) {
     ApplyFont(reg.role, reg.data, reg.size, reg.basePixelSize * scale);
   }
   io.Fonts->Build();
   g_appliedFontScale = scale;
+  g_appliedFontFamily = g_appearance.fontFamily;
   return true;
 }
 

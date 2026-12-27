@@ -35,6 +35,7 @@ struct Appearance {
   float menuScale = 1.0f;             ///< 0.75 .. 1.25; the whole panel's on-screen size.
   int cornerRadius = 16;              ///< 8 .. 24; panels, cards and buttons.
   bool textShadow = false;            ///< Subtle dark 1px offset behind the menu's text.
+  int fontFamily = 0;                 ///< 0 the launcher's default faces, 1 the alternate (Minecraft) face.
 };
 
 /** The live settings. Render thread. */
@@ -104,6 +105,16 @@ Fonts &GetFonts();
  * build with no font assets still shows a legible menu. Must run before the atlas is first built.
  */
 bool AddFont(FontRole role, const void *data, int size, float pixelSize);
+
+/**
+ * @brief Registers a second face for every role under the same slot layout.
+ *
+ * <p>The face ({@link RebuildFontsIntoAtlas} calls it the "alternate" family, selected by
+ * {@link Appearance#fontFamily}) replaces every role at its own pixel size when the player picks
+ * it, leaving the default family's bytes registered for the switch back. Parking and failure rules
+ * match {@link AddFont}.
+ */
+bool AddFontAlt(FontRole role, const void *data, int size, float pixelSize);
 
 /**
  * Applies every face registered before an ImGui context existed.

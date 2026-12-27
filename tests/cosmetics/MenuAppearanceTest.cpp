@@ -43,7 +43,7 @@ int main() {
   ap.glassPercent = 70;
   ap.textMode = 1;
   const std::string saved = theme::EncodeAppearance();
-  expect(saved == "accent=F5A742;panel=101820;glass=70;on=1;text=1;fs=1;ms=1;cr=16;shd=0",
+  expect(saved == "accent=F5A742;panel=101820;glass=70;on=1;text=1;fs=1;ms=1;cr=16;shd=0;ff=0",
          "the saved form is stable");
   ap = theme::Appearance{};
   expect(theme::DecodeAppearance(saved), "a saved form decodes");
@@ -71,6 +71,15 @@ int main() {
   expect(ap.cornerRadius == 20 && ap.textShadow, "corner radius and text shadow survive the round trip");
   expect(theme::DecodeAppearance("cr=99;shd=0"), "an out-of-range radius still decodes");
   expect(ap.cornerRadius == 24, "an out-of-range radius is clamped");
+
+  // Font family round-trips and a damaged family is clamped to a valid one.
+  ap.fontFamily = 1;
+  const std::string family = theme::EncodeAppearance();
+  ap = theme::Appearance{};
+  expect(theme::DecodeAppearance(family), "a family form decodes");
+  expect(ap.fontFamily == 1, "the alternate family survives the round trip");
+  expect(theme::DecodeAppearance("ff=9"), "an out-of-range family still decodes");
+  expect(ap.fontFamily == 0, "an out-of-range family is clamped");
 
   // Clamps: a damaged file must not produce nonsense.
   expect(theme::DecodeAppearance("glass=999;text=7;accent=1FFFFFFF"), "out-of-range values still decode");

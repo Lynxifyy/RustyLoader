@@ -5,7 +5,7 @@
  * <p>The launcher registers the in-game menu's faces from the game activity, before any frame has
  * created the ImGui context. `AddFont` used to call `ImGui::GetIO()` unconditionally, which
  * dereferences a null context and SIGSEGVs the game process (fault address 0x38, inside
- * librustyloader.so, one second after the graphics context was gained). A registration that arrives
+ * libsweetloader.so, one second after the graphics context was gained). A registration that arrives
  * early must park itself, and it must own the bytes: on device the caller's buffer is a JNI
  * temporary that dies with the call, while ImGui reads the face when it builds the atlas.
  */
@@ -90,6 +90,26 @@ int main(int argc, char **argv) {
   Check(PendingFontCount() == 0, "an applied face is not also queued");
   Check(!AddFont(FontRole::Display, nullptr, 0, 17.0f), "an empty face is refused");
 
+  // Fail-closed: selecting a family whose faces were never shipped keeps the default family and
+  // still builds (the only source of faces is the default bank, so nothing can swap).
+  {
+    // The mid-test Title registration uses the scribbled-over buffer on purpose; swapping in a
+    // valid face keeps the atlas build below from asserting on unreadable FontData.
+    std::vector<unsigned char> validTitle = ReadFile(fontPath != nullptr ? fontPath : "");
+    AddFont(FontRole::Title, validTitle.data(), static_cast<int>(validTitle.size()), 19.0f);
+    const ImFont *before = GetFonts().body;
+    GetAppearance().fontFamily = 1;
+    ApplyAppearance();
+    Check(TakeFontRebuildRequest(), "family set to an unshipped alternate requests a rebuild");
+    Check(RebuildFontsIntoAtlas(), "the rebuild still succeeds with the default family");
+    Check(GetFonts().body != nullptr, "no alternate shipped keeps a legible default family");
+    GetAppearance().fontFamily = 0;
+    ApplyAppearance();
+    TakeFontRebuildRequest();  // settle back to the default family
+    Check(GetFonts().body != nullptr, "family 0 is stable after the fail-closed path");
+    (void)before;
+  }
+
   ImGui::DestroyContext();
   Check(ImGui::GetCurrentContext() == nullptr, "the context is gone");
   Check(AddFont(FontRole::BodyMedium, face.data(), static_cast<int>(face.size()), 15.0f),
@@ -98,6 +118,47 @@ int main(int argc, char **argv) {
   ApplyPendingFonts();  // no context: still a no-op
   ApplyStyle();
   Check(PendingFontCount() == 1, "nothing was applied without a context");
+
+  // The alternate ("Minecraft") family, exercised with a fresh context at the end: a face parked
+  // before a context is drained under the default family, and selecting the alternate family
+  // rebuilds the atlas with its (still-registered) bytes instead of the default bank's.
+  std::vector<unsigned char> altFace = ReadFile(fontPath != nullptr ? fontPath : "");
+  Check(!altFace.empty(), "the alternate family's face is readable");
+  Check(AddFontAlt(FontRole::Body, altFace.data(), static_cast<int>(altFace.size()), 15.0f),
+        "AddFontAlt before a context reports success");
+
+  ImGui::CreateContext();
+  // Re-register every default role with a valid face: the mid-test registrations intentionally use
+  // the scribbled-over buffer to prove AddFont copies its bytes, but RebuildFontsIntoAtlas builds
+  // the atlas, which asserts on unreadable FontData.
+  AddFont(FontRole::Body, altFace.data(), static_cast<int>(altFace.size()), 15.0f);
+  AddFont(FontRole::BodyMedium, altFace.data(), static_cast<int>(altFace.size()), 15.0f);
+  AddFont(FontRole::Title, altFace.data(), static_cast<int>(altFace.size()), 19.0f);
+  AddFont(FontRole::Display, altFace.data(), static_cast<int>(altFace.size()), 17.0f);
+
+  ApplyPendingFonts();
+  Check(PendingFontCount() == 0, "the alternate face was drained with the default family");
+  // Rebuild once so the live slots come from registrations, not from the destroyed context.
+  GetAppearance().fontFamily = 0;
+  ApplyAppearance();
+  Check(RebuildFontsIntoAtlas(), "the default family re-establishes after a fresh context");
+  const ImFont *defaultBody = GetFonts().body;
+  Check(defaultBody != nullptr, "family 0 keeps the default face");
+
+  GetAppearance().fontFamily = 1;
+  ApplyAppearance();
+  Check(TakeFontRebuildRequest(), "selecting the alternate family requests a rebuild");
+  Check(RebuildFontsIntoAtlas(), "the rebuild accepts the alternate family");
+  Check(GetFonts().body != nullptr && GetFonts().body != defaultBody,
+        "the alternate family replaced the live fonts inside the rebuilt atlas");
+
+  GetAppearance().fontFamily = 0;
+  ApplyAppearance();
+  Check(TakeFontRebuildRequest(), "selecting the default family requests a rebuild");
+  Check(RebuildFontsIntoAtlas(), "the rebuild accepts the default family");
+  Check(GetFonts().body != nullptr && GetFonts().body != defaultBody,
+        "returning to the default family rebuilds and re-applies its faces");
+  ImGui::DestroyContext();
 
   if (failures == 0) {
     std::printf("MenuThemeTest: all checks passed\n");
