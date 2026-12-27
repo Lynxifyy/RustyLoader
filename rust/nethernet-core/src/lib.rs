@@ -10,11 +10,13 @@
 //! handshake, and the JNI marshalling.
 
 pub mod backoff;
+pub mod endpoint;
 pub mod framing;
 pub mod session;
 pub mod signaling;
 
 pub use backoff::BackoffPolicy;
+pub use endpoint::{parse_endpoint, EndpointError, SignalingEndpoint};
 pub use framing::{
     decode_frame, Frame, FrameError, FrameKind, FrameReader, ReorderBuffer, MAX_FRAME_BYTES,
 };
