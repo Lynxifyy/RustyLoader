@@ -36,6 +36,33 @@ struct PendingFont {
 std::vector<std::vector<unsigned char>> g_fontStorage;
 std::vector<PendingFont> g_pendingFonts;
 
+/**
+ * A face kept for the whole session so the atlas can be rebuilt at a new scale without the launcher
+ * re-sending the bytes. One per role; a re-registration of the same role replaces the entry.
+ */
+struct FontRegistration {
+  FontRole role;
+  const unsigned char *data;
+  int size;
+  float basePixelSize;
+};
+std::vector<FontRegistration> g_registrations;
+/// The font scale the live atlas was built at; a mismatch is what triggers a rebuild.
+float g_appliedFontScale = 1.0f;
+bool g_fontRebuildRequested = false;
+
+void UpsertRegistration(FontRole role, const unsigned char *data, int size, float basePixelSize) {
+  for (FontRegistration &r : g_registrations) {
+    if (r.role == role) {
+      r.data = data;
+      r.size = size;
+      r.basePixelSize = basePixelSize;
+      return;
+    }
+  }
+  g_registrations.push_back({role, data, size, basePixelSize});
+}
+
 /// The role a loaded pointer belongs to, so a later AddFont for the same role is a no-op.
 ImFont *&SlotFor(FontRole role) {
   switch (role) {
@@ -83,6 +110,7 @@ bool AddFont(FontRole role, const void *data, int size, float pixelSize) {
   const auto *bytes = static_cast<const unsigned char *>(data);
   g_fontStorage.emplace_back(bytes, bytes + size);
   const unsigned char *copy = g_fontStorage.back().data();
+  UpsertRegistration(role, copy, size, pixelSize);
   if (ImGui::GetCurrentContext() == nullptr) {
     g_pendingFonts.push_back({role, copy, size, pixelSize});
     return true;
@@ -174,15 +202,21 @@ void ApplyAppearance() {
   a.panelRgb &= 0xFFFFFFu;
   a.glassPercent = Clamp(a.glassPercent, 0, 100);
   a.textMode = Clamp(a.textMode, 0, 2);
+  a.fontScale = std::max(0.8f, std::min(1.4f, a.fontScale));
+  a.menuScale = std::max(0.75f, std::min(1.25f, a.menuScale));
+  if (std::abs(a.fontScale - g_appliedFontScale) > 0.001f) g_fontRebuildRequested = true;
   ApplyStyle(); // no-op until a context exists; the tokens themselves are read live
 }
 
 std::string EncodeAppearance() {
-  char buffer[96];
-  std::snprintf(buffer, sizeof buffer, "accent=%06X;panel=%06X;glass=%d;on=%d;text=%d",
+  char buffer[128];
+  std::snprintf(buffer, sizeof buffer,
+                "accent=%06X;panel=%06X;glass=%d;on=%d;text=%d;fs=%g;ms=%g",
                 static_cast<unsigned>(g_appearance.accentRgb & 0xFFFFFFu),
                 static_cast<unsigned>(g_appearance.panelRgb & 0xFFFFFFu), g_appearance.glassPercent,
-                g_appearance.glassOn ? 1 : 0, g_appearance.textMode);
+                g_appearance.glassOn ? 1 : 0, g_appearance.textMode,
+                static_cast<double>(g_appearance.fontScale),
+                static_cast<double>(g_appearance.menuScale));
   return buffer;
 }
 
@@ -212,11 +246,40 @@ bool DecodeAppearance(const std::string &text) {
       if (key == "on") next.glassOn = v != 0;
       if (key == "text") next.textMode = static_cast<int>(v);
       any = true;
+    } else if (key == "fs" || key == "ms") {
+      char *fend = nullptr;
+      const float v = std::strtof(value.c_str(), &fend);
+      if (fend == value.c_str()) continue;
+      (key == "fs" ? next.fontScale : next.menuScale) = v;
+      any = true;
     }
   }
   if (!any) return false;
   g_appearance = next;
   ApplyAppearance();
+  return true;
+}
+
+bool TakeFontRebuildRequest() {
+  const bool requested = g_fontRebuildRequested;
+  g_fontRebuildRequested = false;
+  return requested;
+}
+
+bool RebuildFontsIntoAtlas() {
+  if (ImGui::GetCurrentContext() == nullptr) return false;
+  if (g_registrations.empty()) return false;
+  ImGuiIO &io = ImGui::GetIO();
+  if (io.Fonts == nullptr) return false;
+  const float scale = std::max(0.8f, std::min(1.4f, g_appearance.fontScale));
+  io.Fonts->Clear();
+  g_fonts = Fonts{};
+  io.FontDefault = nullptr;
+  for (const FontRegistration &reg : g_registrations) {
+    ApplyFont(reg.role, reg.data, reg.size, reg.basePixelSize * scale);
+  }
+  io.Fonts->Build();
+  g_appliedFontScale = scale;
   return true;
 }
 

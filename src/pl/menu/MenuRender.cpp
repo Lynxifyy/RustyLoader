@@ -978,6 +978,17 @@ void SettingsTab(ImVec2 o, MenuState &s, const MenuActions &actions) {
     s.dragVelY = 0.0f;
   }
 
+  // Text and panel scale, saved with the appearance. A font-scale change rebuilds the atlas on the
+  // next frame boundary, never mid-frame.
+  ui::TextAt({l.x + 22, l.y + 466}, const_cast<ImFont *>(body), theme::colour::Text(), "Font scale");
+  ImGui::SetCursorScreenPos({l.x + 22, l.y + 484});
+  ImGui::PushItemWidth(cw - 44);
+  if (ui::Slider("font_scale", &ap.fontScale, 0.8f, 1.4f, cw - 44)) changed = true;
+  ui::TextAt({l.x + 22, l.y + 508}, const_cast<ImFont *>(body), theme::colour::Text(), "Menu scale");
+  ImGui::SetCursorScreenPos({l.x + 22, l.y + 526});
+  if (ui::Slider("menu_scale", &ap.menuScale, 0.75f, 1.25f, cw - 44)) changed = true;
+  ImGui::PopItemWidth();
+
   // ---- Colour maker -------------------------------------------------------------------------
   Title(r, 22, 30, "Colour maker");
   static int target = 0; // 0 accent, 1 panel

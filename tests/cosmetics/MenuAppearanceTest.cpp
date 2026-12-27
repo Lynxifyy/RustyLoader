@@ -6,6 +6,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <cmath>
 #include <string>
 
 #include "imgui.h"
@@ -42,12 +43,23 @@ int main() {
   ap.glassPercent = 70;
   ap.textMode = 1;
   const std::string saved = theme::EncodeAppearance();
-  expect(saved == "accent=F5A742;panel=101820;glass=70;on=1;text=1", "the saved form is stable");
+  expect(saved == "accent=F5A742;panel=101820;glass=70;on=1;text=1;fs=1;ms=1", "the saved form is stable");
   ap = theme::Appearance{};
   expect(theme::DecodeAppearance(saved), "a saved form decodes");
   expect(ap.accentRgb == 0xF5A742 && ap.panelRgb == 0x101820 && ap.glassOn && ap.glassPercent == 70 &&
              ap.textMode == 1,
          "every field survives the round trip");
+
+  // Font and menu scale round-trip, and a damaged scale is clamped to its usable range.
+  ap.fontScale = 1.25f;
+  ap.menuScale = 0.9f;
+  const std::string scaled = theme::EncodeAppearance();
+  ap = theme::Appearance{};
+  expect(theme::DecodeAppearance(scaled), "a scaled form decodes");
+  expect(std::abs(ap.fontScale - 1.25f) < 0.001f && std::abs(ap.menuScale - 0.9f) < 0.001f,
+         "font and menu scale survive the round trip");
+  expect(theme::DecodeAppearance("fs=9;ms=0.1"), "an out-of-range scale still decodes");
+  expect(ap.fontScale == 1.4f && ap.menuScale == 0.75f, "an out-of-range scale is clamped");
 
   // Clamps: a damaged file must not produce nonsense.
   expect(theme::DecodeAppearance("glass=999;text=7;accent=1FFFFFFF"), "out-of-range values still decode");

@@ -587,6 +587,11 @@ void Frame(float viewportWidth, float viewportHeight) {
   if (design.x > 0.0f && design.y > 0.0f) {
     uiScale = std::min({1.0f, viewportWidth / design.x, viewportHeight / design.y});
   }
+  // The player's menu scale multiplies the fit scale, then the fit is re-clamped so a large scale
+  // never pushes the panel off the display.
+  uiScale *= theme::GetAppearance().menuScale;
+  if (design.x > 0.0f) uiScale = std::min(uiScale, viewportWidth / design.x);
+  if (design.y > 0.0f) uiScale = std::min(uiScale, viewportHeight / design.y);
   if (!(uiScale > 0.0f)) uiScale = 1.0f;
   const float logicalW = viewportWidth / uiScale;
   const float logicalH = viewportHeight / uiScale;
@@ -617,6 +622,14 @@ void Frame(float viewportWidth, float viewportHeight) {
   const float dt = ImGui::GetIO().DeltaTime > 0.0f ? ImGui::GetIO().DeltaTime : 1.0f / 60.0f;
   MergeCatalogue(g_state, fresh, emptyReason, dt);
   g_state.open = true;
+
+  // A font-scale change can only rebuild the atlas between frames, so it is applied here, before
+  // NewFrame. RebuildFontsIntoAtlas does nothing when no face was registered (the default font is
+  // in use), so a font-scale change then simply has no visible effect.
+  if (theme::TakeFontRebuildRequest() && theme::RebuildFontsIntoAtlas()) {
+    ImGui_ImplOpenGL3_DestroyFontsTexture();
+    ImGui_ImplOpenGL3_CreateFontsTexture();
+  }
 
   ImGui_ImplOpenGL3_NewFrame();
   ImGui::NewFrame();

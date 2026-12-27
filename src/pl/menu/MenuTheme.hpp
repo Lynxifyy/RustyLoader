@@ -31,6 +31,8 @@ struct Appearance {
   int glassPercent = 40;              ///< 0 least see-through .. 100 most. Used when glassOn.
   bool glassOn = false;               ///< Off keeps the original near-opaque panel.
   int textMode = 0;                   ///< 0 auto, 1 light, 2 dark.
+  float fontScale = 1.0f;             ///< 0.8 .. 1.4; a change rebuilds the font atlas next frame.
+  float menuScale = 1.0f;             ///< 0.75 .. 1.25; the whole panel's on-screen size.
 };
 
 /** The live settings. Render thread. */
@@ -113,6 +115,24 @@ void ApplyPendingFonts();
 
 /** How many registrations are waiting for a context. For the host test and diagnostics. */
 std::size_t PendingFontCount();
+
+/**
+ * @brief True once a font-scale change needs the atlas rebuilt; cleared as it is read.
+ *
+ * <p>Rebuilding the atlas mid-frame is undefined, so a scale change is deferred: the launcher calls
+ * this at the start of a frame (before {@code NewFrame}) and, when it returns true, rebuilds the
+ * atlas and recreates the backend's GL font texture there.
+ */
+bool TakeFontRebuildRequest();
+
+/**
+ * @brief Rebuilds the atlas from the retained registrations at the current {@code fontScale}.
+ *
+ * <p>Requires a live context and at least one registered face; returns false otherwise, so a build
+ * with no font assets keeps the default font and a font-scale change simply has no visible effect.
+ * The caller must recreate the backend's GL font texture afterwards.
+ */
+bool RebuildFontsIntoAtlas();
 
 /** Loads every role from files under {@code assetDir}; used by the host test, not on device. */
 Fonts LoadFonts(const char *assetDir);
