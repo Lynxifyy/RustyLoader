@@ -343,13 +343,13 @@ bool InitImGui() {
   theme::ApplyPendingFonts();
   theme::ApplyStyle();
   if (!ImGui_ImplOpenGL3_Init(nullptr)) {
-    rustyLoaderLogger.warn("Mod Menu: the GLES3 backend refused to initialise");
+    plRuntimeLogger.warn("Mod Menu: the GLES3 backend refused to initialise");
     ImGui::DestroyContext();
     g_initFailures.fetch_add(1, std::memory_order_relaxed);
     return false;
   }
   g_imguiReady = true;
-  rustyLoaderLogger.info("Mod Menu: ImGui context live");
+  plRuntimeLogger.info("Mod Menu: ImGui context live");
   return true;
 }
 
@@ -525,7 +525,7 @@ void Frame(float viewportWidth, float viewportHeight) {
   }
   g_failure.store("", std::memory_order_relaxed);
   if (!g_live.exchange(true, std::memory_order_relaxed)) {
-    rustyLoaderLogger.info("Mod Menu: live on the first present frame ({}x{})",
+    plRuntimeLogger.info("Mod Menu: live on the first present frame ({}x{})",
                            static_cast<int>(viewportWidth), static_cast<int>(viewportHeight));
   }
 
