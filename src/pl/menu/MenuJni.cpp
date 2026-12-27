@@ -274,6 +274,7 @@ Java_org_chimeramc_client_preloader_PreloaderMenu_nativeDrainEvents(JNIEnv *env,
     case pl::menu::MenuEventKind::SaveProfile: kind = "save_profile"; break;
     case pl::menu::MenuEventKind::VoiceEnabled: kind = "voice_enabled"; break;
     case pl::menu::MenuEventKind::VoiceConfig: kind = "voice_config"; break;
+    case pl::menu::MenuEventKind::HudConfig: kind = "hud_config"; break;
     }
     array.push_back({{"kind", kind}, {"key", event.stableKey}, {"value", event.value}});
   }
@@ -306,6 +307,31 @@ Java_org_chimeramc_client_preloader_PreloaderMenu_nativeRegisterFontAlt(JNIEnv *
                           reinterpret_cast<jbyte *>(bytes.data()));
   const auto fontRole = static_cast<pl::menu::theme::FontRole>(role);
   return pl::menu::RegisterFontAlt(fontRole, bytes.data(), length) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_org_chimeramc_client_preloader_PreloaderMenu_nativeSetHudWidgets(JNIEnv *env, jclass,
+                                                                      jstring jsonText) {
+  const std::string text = JStringToUtf8(env, jsonText);
+  const json parsed = json::parse(text.empty() ? "{}" : text, nullptr, false);
+  if (!parsed.is_object()) return JNI_FALSE;
+  std::vector<std::string> mods;
+  std::vector<float> xs, ys;
+  std::vector<int> sizes, opacities;
+  if (parsed["widgets"].is_array()) {
+    for (const json &entry : parsed["widgets"]) {
+      if (!entry.is_object()) continue;
+      if (!entry["mod"].is_string()) continue;
+      mods.push_back(entry["mod"].get<std::string>());
+      xs.push_back(entry.value("x", 0.5f));
+      ys.push_back(entry.value("y", 0.2f));
+      sizes.push_back(entry.value("size", 40));
+      opacities.push_back(entry.value("opacity", 80));
+    }
+  }
+  pl::menu::SetHudWidgets(std::move(mods), std::move(xs), std::move(ys), std::move(sizes),
+                          std::move(opacities));
+  return JNI_TRUE;
 }
 
 } // extern "C"

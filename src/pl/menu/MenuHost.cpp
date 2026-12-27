@@ -36,6 +36,7 @@ std::atomic_bool g_backPressed{false};
 std::mutex g_mutex;
 std::vector<MenuModuleRow> g_catalogue;
 std::vector<MenuCosmeticRow> g_cosmetics;
+std::vector<MenuState::HudWidget> g_hudWidgets;
 std::string g_emptyReason;
 bool g_controllerConnected = false;
 std::string g_controllerName;
@@ -467,6 +468,24 @@ void SetCosmetics(std::vector<MenuCosmeticRow> cosmetics) {
   g_cosmetics = std::move(cosmetics);
 }
 
+void SetHudWidgets(std::vector<std::string> mods, std::vector<float> xs, std::vector<float> ys,
+                   std::vector<int> sizes, std::vector<int> opacities) {
+  std::vector<MenuState::HudWidget> widgets;
+  const std::size_t n = std::min({mods.size(), xs.size(), ys.size(), sizes.size(), opacities.size()});
+  widgets.reserve(n);
+  for (std::size_t i = 0; i < n; ++i) {
+    MenuState::HudWidget widget;
+    widget.mod = std::move(mods[i]);
+    widget.x = xs[i];
+    widget.y = ys[i];
+    widget.size = sizes[i];
+    widget.opacity = opacities[i];
+    widgets.push_back(std::move(widget));
+  }
+  std::lock_guard<std::mutex> lock(g_mutex);
+  g_hudWidgets = std::move(widgets);
+}
+
 void SetControllerState(bool connected, std::string profileName,
                         std::vector<std::string> profiles, int activeIndex) {
   std::lock_guard<std::mutex> lock(g_mutex);
@@ -616,6 +635,7 @@ void Frame(float viewportWidth, float viewportHeight) {
     fresh = g_catalogue;
     emptyReason = g_emptyReason;
     g_state.cosmetics = g_cosmetics;
+    g_state.hudWidgets = g_hudWidgets;
     g_state.controllerConnected = g_controllerConnected;
     g_state.controllerName = g_controllerName;
     g_state.controllerProfiles = g_controllerProfiles;

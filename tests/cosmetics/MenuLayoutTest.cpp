@@ -444,6 +444,53 @@ int main(int argc, char **argv) {
            "a slider being dragged is not reset by the incoming catalogue");
   }
 
+  // --- the HUD Studio edits the widgets the launcher shared over the bridge -----
+  {
+    Fixture f;
+    f.state.modules = {};
+    f.state.hudWidgets = {MenuState::HudWidget{"fps_display", 0.3f, 0.2f, 40, 80},
+                          MenuState::HudWidget{"cps_display", 0.5f, 0.9f, 48, 60}};
+    std::vector<std::string> hudEvents;
+    f.actions.onHudConfig = [&](const std::string &json) { hudEvents.push_back(json); };
+    f.state.tab = pl::menu::MenuTab::Settings;
+    f.state.hudStudioOpen = true;
+    f.state.hudSelected = 0;
+    MoveTo(0.0f, 0.0f);
+    Frame(f.state, f.actions);
+    // The modal is centred in the 1040x580 panel: window origin (120,70), card size 640x430,
+    // so the card starts at (320,145). The opacity slider's track starts at a.x+210 with width 350.
+    // Grab the 80% thumb and drag it to the track's left end.
+    const float oX = kPanelX, oY = kPanelY;
+    const float aX = oX + 200.0f, aY = oY + 75.0f;
+    const float sliderX = aX + 210.0f;
+    const float sliderY = aY + 244.0f + 8.0f;
+    MoveTo(sliderX + 280.0f, sliderY);
+    Frame(f.state, f.actions);
+    Down();
+    Frame(f.state, f.actions);
+    MoveTo(sliderX + 6.0f, sliderY);
+    Frame(f.state, f.actions);
+    Up();
+    Frame(f.state, f.actions);
+    expect(f.state.hudWidgets[0].opacity < 20, "the opacity slider edits the widget's stored value");
+    expect(!hudEvents.empty(), "editing a widget raises a hud_config event");
+    const std::string &evt = hudEvents.back();
+    expect(evt.find("\"mod\":\"fps_display\"") != std::string::npos,
+           "the hud_config names the widget");
+    expect(evt.find("\"reset\":0") != std::string::npos, "a slider edit is not a reset");
+    // Centre: writes 0.5/0.5 and marks the event a reset. Button centre is (590,493).
+    const int before = static_cast<int>(hudEvents.size());
+    Tap(f.state, f.actions, aX + 210.0f + 60.0f, aY + 330.0f + 18.0f);
+    expect(static_cast<int>(hudEvents.size()) == before + 1, "Centre emits one hud_config");
+    expect(hudEvents.back().find("\"reset\":1") != std::string::npos, "Centre reports a reset");
+    expect(std::fabs(f.state.hudWidgets[0].x - 0.5f) < 1e-4f &&
+               std::fabs(f.state.hudWidgets[0].y - 0.5f) < 1e-4f,
+           "Centre recentres the widget in the studio state");
+    // Done closes the studio.
+    Tap(f.state, f.actions, aX + 640.0f - 74.0f + 23.0f, aY + 16.0f + 17.0f);
+    expect(!f.state.hudStudioOpen, "Done closes the HUD Studio");
+  }
+
   if (argc >= 3 && std::strcmp(argv[1], "--probe") == 0) {
     Fixture f;
     for (int i = 0; i < 3; ++i) Frame(f.state, f.actions);

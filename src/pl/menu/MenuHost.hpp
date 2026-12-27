@@ -61,6 +61,8 @@ enum class MenuEventKind {
   VoiceEnabled,
   /** The player changed a voice setting; {@code value} is "key=value" (mic/volume/range). */
   VoiceConfig,
+  /** The player edited a HUD widget in the HUD Studio; {@code value} is the JSON payload. */
+  HudConfig,
 };
 
 /** One queued interaction. For {@link MenuEventKind::SetConfig}, {@code value} is "key=value". */
@@ -204,6 +206,16 @@ bool RegisterFont(theme::FontRole role, const void *data, int size);
 
 /** Registers a face for the alternate ("Minecraft") family, under the same role/pixel-size layout. */
 bool RegisterFontAlt(theme::FontRole role, const void *data, int size);
+
+/**
+ * @brief Replaces the HUD Studio's widget list (see {@link pl::menu::MenuState::HudWidget}).
+ *
+ * <p>Called by the launcher when the in-game HUD editor opens, before the player touches the
+ * studio. Each widget carries its stored position fractions, size and opacity so the native panel
+ * edits real values without re-reading prefs.
+ */
+void SetHudWidgets(std::vector<std::string> mods, std::vector<float> xs, std::vector<float> ys,
+                   std::vector<int> sizes, std::vector<int> opacities);
 
 /** @brief Drains the interactions the menu raised this frame. Launcher thread. */
 std::vector<MenuEvent> DrainEvents();

@@ -151,6 +151,21 @@ struct MenuState {
   /** A human-readable reason the catalogue is empty, shown in the placeholder. */
   std::string emptyReason;
 
+  /** A HUD widget the launcher owns, edited by the HUD Studio in Settings. */
+  struct HudWidget {
+    std::string mod;   ///< The module/config id, e.g. "fps_display".
+    float x = 0.5f;    ///< Surface fraction.
+    float y = 0.2f;
+    int size = 40;     ///< dp.
+    int opacity = 80;  ///< Percent.
+  };
+  /** Whether the HUD Studio modal is open, the selected widget, and the widgets the launcher sent. */
+  bool hudStudioOpen = false;
+  int hudSelected = -1;
+  std::vector<HudWidget> hudWidgets;
+  /** Snap edited positions to a 5% grid before sending them. */
+  bool hudSnap = true;
+
   /** The "use at your own risk" confirmation the player is looking at, if any. */
   bool riskWarningOpen = false;
   std::string riskWarningModule;
@@ -184,6 +199,8 @@ struct MenuActions {
   std::function<void(bool)> onSetVoiceEnabled;
   /** The player changed a voice setting; {@code key} is "mic"|"volume"|"range", value its new value. */
   std::function<void(const std::string &key, const std::string &value)> onSetVoiceConfig;
+  /** The player edited a HUD widget in the HUD Studio; the JSON has mod/x/y/size/opacity or reset. */
+  std::function<void(const std::string &json)> onHudConfig;
 };
 
 /**

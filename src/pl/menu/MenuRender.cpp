@@ -326,6 +326,123 @@ void ModuleSettingsPanel(ImVec2 o, ImVec2 display, MenuState &s, const MenuActio
   if (ui::PrimaryButton("done", "Done", {140, 36}, Tone::Green)) s.moduleSettingsOpen = false;
 }
 
+// ---- HUD Studio -------------------------------------------------------------------------------
+
+namespace {
+
+/// Serializes one widget edit for {@link MenuActions::onHudConfig}. Mod ids never contain quotes,
+/// so the string is safe to embed without escaping.
+std::string EncodeHudConfig(const MenuState::HudWidget &widget, bool reset) {
+  char buf[224];
+  std::snprintf(buf, sizeof buf,
+                "{\"mod\":\"%s\",\"x\":%.3f,\"y\":%.3f,\"size\":%d,\"opacity\":%d,\"reset\":%d}",
+                widget.mod.c_str(), widget.x, widget.y, widget.size, widget.opacity, reset ? 1 : 0);
+  return buf;
+}
+
+} // namespace
+
+/// The in-Settings inspector that edits the launcher's HUD widgets by their real stored values.
+/// Every change is committed to the launcher when the slider is released, not while it drags.
+void HudStudioModal(ImVec2 o, ImVec2 display, MenuState &s, const MenuActions &actions) {
+  static bool pendingHudConfig = false;
+  static bool studioWasOpen = false;
+  if (!s.hudStudioOpen) {
+    studioWasOpen = false;  // so a fresh open below clears any stale pending edit
+    return;
+  }
+  // Commit on release: a static flag survives the frame the slider actually moved, so a drag that
+  // lets go without further movement still writes once instead of hammering the bridge every frame.
+  if (!studioWasOpen) pendingHudConfig = false;  // a fresh open must not fire a stale edit
+  studioWasOpen = true;
+  DL()->AddRectFilled({0, 0}, display, IM_COL32(3, 7, 20, 180));
+  const float w = 640.0f;
+  const float h = 430.0f;
+  const ImVec2 a{o.x + (kSize.x - w) * 0.5f, o.y + (kSize.y - h) * 0.5f};
+  const ImVec2 b{a.x + w, a.y + h};
+  ui::Glass(a, b, CornerRadius(), true, IM_COL32(120, 150, 255, 18));
+  ui::TextAt({a.x + 28, a.y + 34}, theme::GetFonts().title, theme::colour::Text(), "HUD Studio");
+  ImGui::SetCursorScreenPos({b.x - 74, a.y + 16});
+  if (ui::GlassButton("hud_st_close", "Done", {46, 34}, true)) {
+    s.hudStudioOpen = false;
+  }
+
+  if (s.hudWidgets.empty()) {
+    ui::TextAt({a.x + 28, a.y + 130}, theme::GetFonts().body, theme::colour::Text2(),
+               "No HUD widgets were shared on this build.");
+    return;
+  }
+
+  ImGui::SetCursorScreenPos({a.x + 28, a.y + 92});
+  for (std::size_t i = 0; i < s.hudWidgets.size(); ++i) {
+    const std::string &label = s.hudWidgets[i].mod;
+    if (ui::Chip(label.c_str(), s.hudSelected == static_cast<int>(i))) {
+      s.hudSelected = static_cast<int>(i);
+    }
+    ImGui::SameLine(0, 6);
+    if (ImGui::GetCursorScreenPos().x + 130.0f > b.x - 46) ImGui::NewLine();
+  }
+
+  if (s.hudSelected < 0 || static_cast<std::size_t>(s.hudSelected) >= s.hudWidgets.size()) return;
+  MenuState::HudWidget &widget = s.hudWidgets[static_cast<std::size_t>(s.hudSelected)];
+  const float iw = w - 290;
+  bool edited = false;
+
+  ImGui::PushFont(theme::GetFonts().body);
+  ImGui::PushStyleColor(ImGuiCol_Text, theme::colour::Text3());
+  ImGui::SetCursorScreenPos({a.x + 28, a.y + 146});
+  ImGui::TextUnformatted("X position");
+  ImGui::PopStyleColor();
+  ImGui::PopFont();
+  ImGui::SetCursorScreenPos({a.x + 210, a.y + 136});
+  ImGui::PushItemWidth(iw);
+  if (ui::Slider("hud_x", &widget.x, 0.0f, 1.0f, iw)) edited = true;
+
+  ui::TextAt({a.x + 28, a.y + 182}, theme::GetFonts().body, theme::colour::Text3(), "Y position");
+  ImGui::SetCursorScreenPos({a.x + 210, a.y + 172});
+  if (ui::Slider("hud_y", &widget.y, 0.0f, 1.0f, iw)) edited = true;
+
+  ui::TextAt({a.x + 28, a.y + 218}, theme::GetFonts().body, theme::colour::Text3(), "Scale");
+  ImGui::SetCursorScreenPos({a.x + 210, a.y + 208});
+  float size = static_cast<float>(widget.size);
+  if (ui::Slider("hud_scale", &size, 24.0f, 96.0f, iw)) {
+    widget.size = static_cast<int>(size + 0.5f);
+    edited = true;
+  }
+
+  ui::TextAt({a.x + 28, a.y + 254}, theme::GetFonts().body, theme::colour::Text3(), "Opacity");
+  ImGui::SetCursorScreenPos({a.x + 210, a.y + 244});
+  float opacity = static_cast<float>(widget.opacity);
+  if (ui::Slider("hud_op", &opacity, 0.0f, 100.0f, iw)) {
+    widget.opacity = static_cast<int>(opacity + 0.5f);
+    edited = true;
+  }
+  ImGui::PopItemWidth();
+
+  ui::TextAt({a.x + 28, a.y + 290}, theme::GetFonts().body, theme::colour::Text3(),
+             "Snap to 5% grid");
+  ImGui::SetCursorScreenPos({a.x + 210, a.y + 280});
+  ui::Toggle("hud_snap", &s.hudSnap);  // menu-side only; the launcher never sees raw grid reflow
+
+  // Commit on release so a long drag writes once instead of hammering the bridge every frame.
+  if (edited) pendingHudConfig = true;
+  if (pendingHudConfig && !ImGui::IsMouseDown(0) && actions.onHudConfig) {
+    pendingHudConfig = false;
+    if (s.hudSnap) {
+      widget.x = std::floor(widget.x * 20.0f + 0.5f) / 20.0f;
+      widget.y = std::floor(widget.y * 20.0f + 0.5f) / 20.0f;
+    }
+    actions.onHudConfig(EncodeHudConfig(widget, false));
+  }
+
+  ImGui::SetCursorScreenPos({a.x + 210, a.y + 330});
+  if (ui::GlassButton("hud_center", "Centre", {120, 36}, false) && actions.onHudConfig) {
+    widget.x = 0.5f;
+    widget.y = 0.5f;
+    actions.onHudConfig(EncodeHudConfig(widget, true));
+  }
+}
+
 // ---- Last world -------------------------------------------------------------------------------
 namespace {
 
@@ -967,9 +1084,14 @@ void SettingsTab(ImVec2 o, MenuState &s, const MenuActions &actions) {
   static const char *kFamilies[] = {"Default", "Minecraft"};
   if (ui::Segmented("ffam", kFamilies, 2, &ap.fontFamily, 100)) changed = true;
 
+  const float twoButtons = (cw - 44 - 8) * 0.5f;
   ImGui::SetCursorScreenPos({l.x + 22, l.y + 316});
-  if (ui::PrimaryButton("hud_edit", "Edit HUD layout", {cw - 44, 40}, Tone::Green) && actions.onEditHud) {
+  if (ui::PrimaryButton("hud_edit", "Edit HUD layout", {twoButtons, 40}, Tone::Green) && actions.onEditHud) {
     actions.onEditHud();
+  }
+  ImGui::SetCursorScreenPos({l.x + 22 + twoButtons + 8, l.y + 316});
+  if (ui::GlassButton("hud_studio", "HUD Studio", {twoButtons, 40}, false)) {
+    s.hudStudioOpen = true;
   }
   ImGui::SetCursorScreenPos({l.x + 22, l.y + 372});
   if (ui::GlassButton("ap_reset", "Reset appearance", {cw - 44, 36}, true)) {
@@ -1166,6 +1288,16 @@ void RenderMenu(MenuState &s, const MenuActions &actions, ImVec2 display) {
                       ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar |
                           ImGuiWindowFlags_NoScrollWithMouse);
     RiskWarningModal(o, display, s, actions);
+    ImGui::EndChild();
+  }
+  if (s.hudStudioOpen) {
+    // Same reasoning as the others: drawn in its own child so the modal is never clipped by the
+    // tab content, and the scrim stays above the panel grid.
+    ImGui::SetCursorScreenPos({0, 0});
+    ImGui::BeginChild("##hudstudio", display, false,
+                      ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar |
+                          ImGuiWindowFlags_NoScrollWithMouse);
+    HudStudioModal(o, display, s, actions);
     ImGui::EndChild();
   }
   ImGui::End();
