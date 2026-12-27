@@ -43,6 +43,14 @@ std::vector<std::string> g_controllerProfiles;
 int g_controllerProfileIndex = 0;
 std::vector<std::string> g_profiles;
 int g_profileIndex = 0;
+/// The launcher's current voice state, mirrored into the Voice tab each frame. Guarded by g_mutex.
+struct VoiceState {
+  bool enabled = false;
+  bool micEnabled = true;
+  float volume01 = 0.65f;
+  float range01 = 0.45f;
+};
+VoiceState g_voiceState;
 std::vector<TouchInput> g_pendingTouches;
 
 /// The "last world" card, as the launcher sent it. Guarded by g_mutex. The texture is built on the
@@ -140,6 +148,14 @@ MenuActions BuildActions() {
   actions.onSaveProfile = []() { PushEvent(MenuEvent{MenuEventKind::SaveProfile, "", ""}); };
   actions.onSetControllerProfile = [](const std::string &name) {
     PushEvent(MenuEvent{MenuEventKind::SetControllerProfile, "controller_profile", name});
+  };
+  // Voice: the master switch and the mic/volume/range controls. The launcher owns the module
+  // lifecycle and the consent/mic-permission flow, so the menu only names the change.
+  actions.onSetVoiceEnabled = [](bool on) {
+    PushEvent(MenuEvent{MenuEventKind::VoiceEnabled, "voice", on ? "true" : "false"});
+  };
+  actions.onSetVoiceConfig = [](const std::string &key, const std::string &value) {
+    PushEvent(MenuEvent{MenuEventKind::VoiceConfig, "voice", key + "=" + value});
   };
   actions.onClose = []() {
     g_open.store(false, std::memory_order_relaxed);
@@ -466,6 +482,14 @@ void SetProfiles(std::vector<std::string> names, int activeIndex) {
   g_profileIndex = activeIndex;
 }
 
+void SetVoiceState(bool enabled, bool micEnabled, float volume01, float range01) {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  g_voiceState.enabled = enabled;
+  g_voiceState.micEnabled = micEnabled;
+  g_voiceState.volume01 = std::max(0.0f, std::min(1.0f, volume01));
+  g_voiceState.range01 = std::max(0.0f, std::min(1.0f, range01));
+}
+
 void PushTouch(const TouchInput &touch) {
   std::lock_guard<std::mutex> lock(g_mutex);
   if (g_pendingTouches.size() > 64) return; // a stalled frame must not queue unbounded input
@@ -585,6 +609,10 @@ void Frame(float viewportWidth, float viewportHeight) {
     g_state.controllerProfileIndex = g_controllerProfileIndex;
     g_state.profiles = g_profiles;
     g_state.profileIndex = g_profileIndex;
+    g_state.voiceEnabled = g_voiceState.enabled;
+    g_state.voiceMicEnabled = g_voiceState.micEnabled;
+    g_state.outVol = g_voiceState.volume01;
+    g_state.range = g_voiceState.range01;
   }
   const float dt = ImGui::GetIO().DeltaTime > 0.0f ? ImGui::GetIO().DeltaTime : 1.0f / 60.0f;
   MergeCatalogue(g_state, fresh, emptyReason, dt);

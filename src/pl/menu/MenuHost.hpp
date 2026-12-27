@@ -57,6 +57,10 @@ enum class MenuEventKind {
   SetProfile,
   /** The player asked to save the current module set as a new profile. */
   SaveProfile,
+  /** The player turned proximity voice on/off; {@code value} is "true"/"false". */
+  VoiceEnabled,
+  /** The player changed a voice setting; {@code value} is "key=value" (mic/volume/range). */
+  VoiceConfig,
 };
 
 /** One queued interaction. For {@link MenuEventKind::SetConfig}, {@code value} is "key=value". */
@@ -153,6 +157,15 @@ void SetControllerState(bool connected, std::string profileName,
  * column reflects what this instance will actually run rather than a fixed list of names.
  */
 void SetProfiles(std::vector<std::string> names, int activeIndex);
+
+/**
+ * @brief Pushes the launcher's current voice state so the Voice tab reflects it.
+ *
+ * <p>Launcher thread. {@code enabled} is whether the proximity voice module is running,
+ * {@code micEnabled} is the mic (transmit) flag, and the two fractions are the output volume and
+ * proximity range normalised to 0..1. The tab reads these; it never invents its own.
+ */
+void SetVoiceState(bool enabled, bool micEnabled, float volume01, float range01);
 
 /** @brief Queues a touch event for the next frame. Launcher thread. */
 void PushTouch(const TouchInput &touch);

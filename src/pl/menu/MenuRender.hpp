@@ -98,6 +98,8 @@ struct MenuState {
   std::string replayPendingDelete;
 
   // Voice chat
+  bool voiceEnabled = false;   ///< The master switch: the proximity voice module is running.
+  bool voiceMicEnabled = true; ///< Mic transmitting; false is listen-only (muted).
   int inDevice = 0;
   int outDevice = 0;
   float micVol = 0.8f;
@@ -178,6 +180,10 @@ struct MenuActions {
   std::function<void(const std::string &profileName)> onSetProfile;
   /** The player asked to save the enabled set as a new mod profile. */
   std::function<void()> onSaveProfile;
+  /** The player turned proximity voice on or off (the launcher handles consent and the mic request). */
+  std::function<void(bool)> onSetVoiceEnabled;
+  /** The player changed a voice setting; {@code key} is "mic"|"volume"|"range", value its new value. */
+  std::function<void(const std::string &key, const std::string &value)> onSetVoiceConfig;
 };
 
 /**

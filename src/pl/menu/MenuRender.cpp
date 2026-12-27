@@ -860,64 +860,52 @@ void ControllerTab(ImVec2 o, MenuState &s, const MenuActions &a) {
 }
 
 // ---- Voice ------------------------------------------------------------------------------------
-void VoiceTab(ImVec2 o, MenuState &s) {
+// Only the controls with a real backend are interactive: the master switch starts/stops the
+// proximity voice module (the launcher owns consent and the RECORD_AUDIO request), the mic toggle
+// is the module's mic-enable flag, and the two sliders map to the saved volume percent and range.
+// Push-to-talk, noise suppression and device selection have no backend in this build, so they are
+// stated as unavailable rather than drawn as switches that would do nothing.
+void VoiceTab(ImVec2 o, MenuState &s, const MenuActions &actions) {
   const float cw = (kSize.x - 84) * 0.5f;
   const ImVec2 l{o.x + 28, o.y + 84}, r{l.x + cw + 28, l.y};
   ui::Glass(l, {l.x + cw, o.y + kSize.y - 28}, 16, false);
   ui::Glass(r, {r.x + cw, o.y + kSize.y - 28}, 16, false);
   const float iw = cw - 44;
-  Title(l, 22, 30, "Devices");
-  static const char *in[] = {"Default microphone", "USB microphone"};
-  static const char *out[] = {"Default speakers", "Headphones"};
-  ui::TextAt({l.x + 22, l.y + 76}, theme::GetFonts().body, theme::colour::Text(), "Input device");
-  ImGui::SetCursorScreenPos({l.x + 22 + iw - 230, l.y + 58});
-  ui::Dropdown("in", in, 2, &s.inDevice, 230);
-  ui::TextAt({l.x + 22, l.y + 126}, theme::GetFonts().body, theme::colour::Text(), "Output device");
-  ImGui::SetCursorScreenPos({l.x + 22 + iw - 230, l.y + 108});
-  ui::Dropdown("out", out, 2, &s.outDevice, 230);
-  ui::TextAt({l.x + 22, l.y + 184}, theme::GetFonts().body, theme::colour::Text(),
-             "Microphone volume");
-  ImGui::SetCursorScreenPos({l.x + 22, l.y + 200});
-  ImGui::PushItemWidth(iw);
-  ui::Slider("mic", &s.micVol, 0, 1, iw);
-  ui::TextAt({l.x + 22, l.y + 256}, theme::GetFonts().body, theme::colour::Text(), "Output volume");
-  ImGui::SetCursorScreenPos({l.x + 22, l.y + 272});
-  ui::Slider("vol", &s.outVol, 0, 1, iw);
-  ImGui::PopItemWidth();
-  Title(r, 22, 30, "Voice chat");
-  struct Row {
-    const char *t;
-    const char *d;
-    bool *v;
-  } rows[] = {{"Push to talk", "Hold a key to speak", &s.ptt},
-              {"Noise suppression", "Filter background sound", &s.noiseSuppression},
-              {"Proximity chat", "Hear players near you", &s.proximity}};
-  for (int i = 0; i < 3; ++i) {
-    ui::TextAt({r.x + 22, r.y + 76 + i * 52}, theme::GetFonts().body, theme::colour::Text(),
-               rows[i].t);
-    ui::TextAt({r.x + 22, r.y + 94 + i * 52}, theme::GetFonts().body, theme::colour::Text2(),
-               rows[i].d);
-    ImGui::SetCursorScreenPos({r.x + 22 + iw - 40, r.y + 65 + i * 52});
-    char id[8];
-    std::snprintf(id, sizeof id, "v%d", i);
-    ui::Toggle(id, rows[i].v);
+
+  Title(l, 22, 30, "Connection");
+  ui::TextAt({l.x + 22, l.y + 76}, theme::GetFonts().body, theme::colour::Text(), "Voice chat");
+  ui::TextAt({l.x + 22, l.y + 94}, theme::GetFonts().body, theme::colour::Text2(),
+             "Hear and speak to players near you");
+  ImGui::SetCursorScreenPos({l.x + 22 + iw - 40, l.y + 65});
+  if (ui::Toggle("voice_on", &s.voiceEnabled) && actions.onSetVoiceEnabled) {
+    actions.onSetVoiceEnabled(s.voiceEnabled);
   }
-  ui::TextAt({r.x + 22, r.y + 246}, theme::GetFonts().body, theme::colour::Text(),
-             "Push to talk key");
-  ImGui::SetCursorScreenPos({r.x + 22 + iw - 150, r.y + 228});
-  ImGui::SetNextItemWidth(150);
-  ImGui::InputText("##ptk", s.pttKey, sizeof s.pttKey);
-  ui::TextAt({r.x + 22, r.y + 296}, theme::GetFonts().body, theme::colour::Text(),
-             "Proximity range");
-  ImGui::SetCursorScreenPos({r.x + 22, r.y + 312});
+  // The mic toggle only means something while voice is running; a disabled toggle renders greyed.
+  ui::TextAt({l.x + 22, l.y + 152}, theme::GetFonts().body, theme::colour::Text(), "Microphone");
+  ui::TextAt({l.x + 22, l.y + 170}, theme::GetFonts().body, theme::colour::Text2(),
+             "Transmit your voice (off = listen only)");
+  ImGui::SetCursorScreenPos({l.x + 22 + iw - 40, l.y + 141});
+  if (ui::Toggle("voice_mic", &s.voiceMicEnabled, s.voiceEnabled) && actions.onSetVoiceConfig) {
+    actions.onSetVoiceConfig("mic", s.voiceMicEnabled ? "true" : "false");
+  }
+
+  Title(r, 22, 30, "Audio");
+  ui::TextAt({r.x + 22, r.y + 76}, theme::GetFonts().body, theme::colour::Text(), "Output volume");
+  ImGui::SetCursorScreenPos({r.x + 22, r.y + 94});
   ImGui::PushItemWidth(iw);
-  ui::Slider("range", &s.range, 0, 1, iw);
+  if (ui::Slider("voice_vol", &s.outVol, 0, 1, iw) && actions.onSetVoiceConfig) {
+    actions.onSetVoiceConfig("volume", std::to_string(s.outVol));
+  }
+  ui::TextAt({r.x + 22, r.y + 150}, theme::GetFonts().body, theme::colour::Text(),
+             "Proximity range");
+  ImGui::SetCursorScreenPos({r.x + 22, r.y + 168});
+  if (ui::Slider("voice_range", &s.range, 0, 1, iw) && actions.onSetVoiceConfig) {
+    actions.onSetVoiceConfig("range", std::to_string(s.range));
+  }
   ImGui::PopItemWidth();
-  static const Icon micIcon = Icon::Mic, closeIcon = Icon::Close;
-  ImGui::SetCursorScreenPos({r.x + 22, r.y + 366});
-  ui::GlassButton("mute", "Mute", {150, 36}, false, false, &micIcon);
-  ImGui::SetCursorScreenPos({r.x + 182, r.y + 366});
-  ui::GlassButton("deaf", "Deafen", {150, 36}, true, false, &closeIcon);
+  ui::TextAt({r.x + 22, r.y + 236}, theme::GetFonts().body, theme::colour::Text3(),
+             "Push-to-talk, noise suppression and device selection are not available in this "
+             "build.");
 }
 
 // ---- Settings ---------------------------------------------------------------------------------
@@ -1114,7 +1102,7 @@ void RenderMenu(MenuState &s, const MenuActions &actions, ImVec2 display) {
   case MenuTab::Mods: ModsTab(o, display, s, actions); break;
   case MenuTab::Replay: ReplayTab(o, s); break;
   case MenuTab::Cosmetics: StudioTab(o, s, actions); break;
-  case MenuTab::Voice: VoiceTab(o, s); break;
+  case MenuTab::Voice: VoiceTab(o, s, actions); break;
   case MenuTab::Controller: ControllerTab(o, s, actions); break;
   case MenuTab::Settings: SettingsTab(o, s, actions); break;
   }

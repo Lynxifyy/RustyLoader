@@ -154,6 +154,13 @@ Java_org_chimeramc_client_preloader_PreloaderMenu_nativeSetProfiles(JNIEnv *env,
   pl::menu::SetProfiles(std::move(out), static_cast<int>(activeIndex));
 }
 
+JNIEXPORT void JNICALL
+Java_org_chimeramc_client_preloader_PreloaderMenu_nativeSetVoiceState(
+    JNIEnv *, jclass, jboolean enabled, jboolean micEnabled, jfloat volume01, jfloat range01) {
+  pl::menu::SetVoiceState(enabled == JNI_TRUE, micEnabled == JNI_TRUE,
+                          static_cast<float>(volume01), static_cast<float>(range01));
+}
+
 JNIEXPORT jboolean JNICALL
 Java_org_chimeramc_client_preloader_PreloaderMenu_nativeSetAppearance(JNIEnv *env, jclass,
                                                                       jstring encoded) {
@@ -265,6 +272,8 @@ Java_org_chimeramc_client_preloader_PreloaderMenu_nativeDrainEvents(JNIEnv *env,
     case pl::menu::MenuEventKind::SetControllerProfile: kind = "controller_profile"; break;
     case pl::menu::MenuEventKind::SetProfile: kind = "set_profile"; break;
     case pl::menu::MenuEventKind::SaveProfile: kind = "save_profile"; break;
+    case pl::menu::MenuEventKind::VoiceEnabled: kind = "voice_enabled"; break;
+    case pl::menu::MenuEventKind::VoiceConfig: kind = "voice_config"; break;
     }
     array.push_back({{"kind", kind}, {"key", event.stableKey}, {"value", event.value}});
   }
