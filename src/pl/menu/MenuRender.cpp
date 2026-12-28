@@ -20,6 +20,7 @@
 
 #include "imgui.h"
 
+#include "pl/menu/MenuCharacterPreview.hpp"
 #include "pl/replay/ReplayRuntime.hpp"
 
 namespace pl::menu {
@@ -833,6 +834,36 @@ void StudioTab(ImVec2 o, MenuState &s, const MenuActions &actions) {
   ui::Glass(l, {l.x + 300, o.y + kSize.y - 28}, CornerRadius(), false);
   Title(l, 22, 30, "Equipped");
 
+  // Live studio stage: a GLES3 procedural figure rendered off-screen and shown here. It orbits
+  // with a drag, zooms with the wheel and falls back to a text notice when the GL objects cannot
+  // be created on this build.
+  const ImVec2 stageA{l.x + 22, l.y + 54}, stageB{l.x + 278, l.y + 268};
+  ui::Glass(stageA, stageB, CornerRadius(), false);
+  const unsigned int previewTex =
+      preview::RenderStudioCharacter(s.studioYawDeg, s.studioPitchDeg, s.studioZoom);
+  if (previewTex != 0) {
+    ImGui::SetCursorScreenPos({l.x + 58, l.y + 62});
+    // The FBO's first row is the bottom of the drawn scene, so V runs bottom-up; present it the
+    // right way up by reading the texture from V = 1 at the top to V = 0 at the bottom.
+    ImGui::Image(static_cast<ImTextureID>(previewTex), ImVec2(184, 200), ImVec2(0, 1), ImVec2(1, 0));
+    if (ImGui::IsItemHovered()) {
+      const ImVec2 d = ImGui::GetIO().MouseDelta;
+      if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+        s.studioYawDeg += d.x * 0.45f;
+        s.studioPitchDeg = std::clamp(s.studioPitchDeg - d.y * 0.45f, -70.0f, 70.0f);
+      }
+      const float wheel = ImGui::GetIO().MouseWheel;
+      if (wheel != 0.0f) {
+        s.studioZoom = std::clamp(s.studioZoom * (1.0f + wheel * 0.12f), 0.6f, 2.2f);
+      }
+    }
+    ui::TextAt({l.x + 44, l.y + 276}, theme::GetFonts().body, theme::colour::Text3(),
+               "Drag to rotate  ·  scroll to zoom");
+  } else {
+    ui::TextAt({l.x + 40, l.y + 152}, theme::GetFonts().body, theme::colour::Text3(),
+               "Character preview is not available on this build.");
+  }
+
   const MenuCosmeticRow *cape = nullptr;
   const MenuCosmeticRow *accessory = nullptr;
   const MenuCosmeticRow *pet = nullptr;
@@ -847,10 +878,10 @@ void StudioTab(ImVec2 o, MenuState &s, const MenuActions &actions) {
     ui::TextAt({l.x + 22, l.y + y + 18}, theme::GetFonts().bodyMedium, theme::colour::Text(),
                row != nullptr ? row->name.c_str() : "None");
   };
-  equippedRow(84, "Cape", cape);
-  equippedRow(150, "Accessory", accessory);
-  equippedRow(216, "Pet", pet);
-  ui::TextAt({l.x + 22, l.y + 300}, theme::GetFonts().body, theme::colour::Text3(),
+  equippedRow(300, "Cape", cape);
+  equippedRow(340, "Accessory", accessory);
+  equippedRow(380, "Pet", pet);
+  ui::TextAt({l.x + 22, l.y + 424}, theme::GetFonts().body, theme::colour::Text3(),
              "Equipped cosmetics are applied live and saved on this device.");
 
   // Catalogue: every cosmetic the launcher knows, filterable, with a real equip toggle. This

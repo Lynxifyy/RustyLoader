@@ -150,6 +150,10 @@ struct MenuState {
   int cosmeticCategory = 0;
   /** A human-readable reason the catalogue is empty, shown in the placeholder. */
   std::string emptyReason;
+  /** The studio character camera on the Cosmetics tab: orbit yaw/pitch in degrees and zoom. */
+  float studioYawDeg = 30.0f;
+  float studioPitchDeg = -18.0f;
+  float studioZoom = 1.0f;
 
   /** A HUD widget the launcher owns, edited by the HUD Studio in Settings. */
   struct HudWidget {
