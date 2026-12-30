@@ -73,11 +73,12 @@ offers deterministic primitives (`seed_hash`, `noise2`, `noise3`) to a native sh
 ## The pipeline
 
 1. **Climate.** Three noise fields (temperature, humidity, continentalness) sampled per column.
-2. **Biome.** The climate picks a biome from the registry; near a boundary the choice is blended
-   over a band rather than snapping. A climate no registered biome claims falls back to the pack's
-   own `terrain.default_biome`, not the engine's built-in `plains`. Registration *merges*: a
-   definition whose id is already present replaces that entry, so two packs that both define
-   `plains` do not wipe each other's biome list.
+2. **Biome.** The climate picks one registry biome per chunk from its centre column; a climate no
+   registered biome claims falls back to the pack's own `terrain.default_biome`, not the engine's
+   built-in `plains`. `climate_at` is sampled per column, so a native shaper can blend across a
+   boundary itself, but `generate_chunk` does not: a chunk is one biome, so a boundary is a seam at
+   the chunk edge, not a band. Registration *merges*: a definition whose id is already present
+   replaces that entry, so two packs that both define `plains` do not wipe each other's biome list.
 3. **Height.** fBm (optionally domain-warped) shapes the surface; the surface block comes from the
    biome, with sand at a shoreline.
 4. **Blocks.** Stone below, dirt above, the biome's surface block on top; water fills from the sea
@@ -86,7 +87,10 @@ offers deterministic primitives (`seed_hash`, `noise2`, `noise3`) to a native sh
    position from the seed, accepted when a seeded roll beats its `rarity` and its footprint does not
    overlap an existing placement.
 6. **Mesh.** The greedy mesher merges coplanar faces of the same block into the largest rectangle,
-   culls faces against solid neighbours, and shades each vertex with ambient occlusion.
+   culls faces against solid neighbours, and shades each vertex with per-voxel corner ambient
+   occlusion. Each face direction is swept separately, so a one-block-thick wall, floor or island
+   keeps the face on both sides, and the packed corner AO is part of the merge key so a merge never
+   erases the shading around it.
 7. **Fluids.** A pressure automaton spreads fluid toward its neighbours' level, scaled by viscosity.
 8. **Physics.** Gravity, wind (strengthening with altitude) and per-material friction/restitution
    integrate entity motion; collision stays the game's job, so the client does not desync.

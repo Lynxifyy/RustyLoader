@@ -6,18 +6,23 @@ the engine draw it?
 
 ## Where the two routes stand
 
-**Raw GLES (current).** `pl::cosmetics::NativeCosmeticRenderer` draws the cape chain, hat and pet as
-its own meshes inside the hooked `LivePlayerRenderer::render` pass, using a runtime-resolved GLES
-function table (never linked, so a Vulkan-only RenderDragon build leaves it null and fails closed).
-This works but has three known limits, all of which the fix roll-up in AGENTS.md addresses as far as
-is possible without the engine route:
+**Raw GLES (removed).** `pl::cosmetics::NativeCosmeticRenderer` used to draw the cape chain, hat and
+pet as its own meshes inside the hooked `LivePlayerRenderer::render` pass, through a runtime-resolved
+GLES function table (never linked, so a Vulkan-only RenderDragon build left it null and failed
+closed). The class and its draw path are no longer in `src/pl/cosmetics/`. It was retired because of
+the three limits it could not fix: it was a second draw pass, so it had to save/restore GL state (the
+state-query bug — wrong pnames — was what corrupted the game's program/VAO); placement depended on a
+recovered view-projection matrix (`pl::render::CameraSource`) or a first-person fallback
+(`ComputeViewProjection`) because the hook arguments are an unknown ABI; and it could not attach a
+cosmetic to another player's model without re-deriving that model's pose.
 
-1. It is a second draw pass, so it must save/restore GL state (and the state-query bug — wrong
-   pnames — was what corrupted the game's program/VAO).
-2. Placement depends on a recovered view-projection matrix (`pl::render::CameraSource`) or a
-   first-person fallback (`ComputeViewProjection`); the hook arguments are an unknown ABI, so the
-   real per-model transform is not readable.
-3. It cannot attach a cosmetic to another player's model without re-deriving that model's pose.
+**Engine image pipeline (current).** A cosmetic now reaches the game through the engine's own
+texture/image pipeline. `mce_image_hook.cpp` builds the image with the engine loader
+(`mce::ImageUtils::loadImageFromMemory`, a verified sret ABI) and substitutes it for the cape
+texture, so nothing needs a GL draw and the path works on a Vulkan-only backend. The player-render
+hook (`GamePlayerRender`, `NativeRenderHook`) stays installed as the live frame tick and seam marker:
+`OnPlayerRenderFrame()` records that the renderer ran, and `ReadPlayerRenderStats()` reports the
+per-frame clock the launcher's cape/pet physics advance on. It does not rasterise anything.
 
 **Engine geometry (research target).** The engine already draws the player model from its own
 geometry (bones, `.geo.json` in a resource pack or the client entity file). If a cosmetic could be
@@ -41,17 +46,22 @@ no second pass, no state save/restore, no separate matrix.
 
 ## Consequence
 
-The honest deliverable remains the native hook: it establishes the frame tick, resolves the slot by
-RTTI name across builds, and drives the cosmetic meshes. Adding bones to the engine's own geometry
-would need a disassembler pass to recover the engine's model/geometry object layout on each build —
-a per-build research project, not a one-off change — so it is **not** in this change.
+The honest deliverable is the engine image pipeline plus the live render seam, not a native draw: the
+texture swap is what the player sees, and the hook establishes the frame tick and resolves the slot
+by RTTI name across builds. Adding bones to the engine's own geometry would need a disassembler pass
+to recover the engine's model/geometry object layout on each build — a per-build research project,
+not a one-off change — so it is **not** in this change.
 
 ## What IS reachable and shipped
 
 - The render slot is resolved at runtime (by the diagnostic string its body references, then the
   per-version rule, then the default), so the hook works across builds instead of one.
-- The persistent-buffer draw path, per-piece textures, the ÷16 scale, the Bedrock→player orientation
-  conversion and the real-camera/pose anchor, so the meshes appear at the right place and size.
+- The engine image swap: `SetContentSubstitution` keys on the incoming bytes and
+  `ArmNextImageOverride` is the one-shot for a known upload, and the detour is only trusted after a
+  one-shot 1×1 PNG probe proves both the loader address and its ABI.
+- The Bedrock model parser, the per-piece texture loader, the ÷16 scale, the Bedrock→player
+  orientation conversion and the real-camera/pose anchor, so a future engine-geometry route has the
+  geometry and the anchoring arithmetic ready and host-tested.
 - `CosmeticFrame` (Java → native) drives the per-segment cape lean/sway, the hat head-look and the
   pet per-bone pose from the game's own frame tick.
 
