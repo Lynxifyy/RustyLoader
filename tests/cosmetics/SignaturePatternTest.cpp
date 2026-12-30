@@ -8,11 +8,14 @@
 
 #include "pl/memory/SignaturePattern.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <string>
 #include <string_view>
+#include <vector>
 
+using pl::memory::BucketByAnchorByte;
 using pl::memory::FindAllPatternMatches;
 using pl::memory::FindFirstTwoPatternMatches;
 using pl::memory::PatternIsAmbiguous;
@@ -245,6 +248,40 @@ int main() {
     const std::uint8_t data[] = {0xAA, 0xAA, 0xAA};
     check(!bad.valid(), "a non-hex pattern is invalid");
     check(!PatternIsAmbiguous(data, sizeof(data), bad), "an invalid pattern is not ambiguous");
+  }
+
+  // --- Anchor-byte bucketing ---------------------------------------------------------------
+  // The scan groups masked patterns by the byte values their anchor accepts, so it only tests the
+  // ones that can match the byte it is looking at. A pattern that lands in no bucket is never
+  // tested again, so the grouping must be exact.
+  {
+    std::vector<SignaturePattern> patterns(4);
+    patterns[0] = ParseSignaturePattern("48 8b c0");
+    patterns[1] = ParseSignaturePattern("4?");
+    patterns[2] = ParseSignaturePattern("48 90");
+    patterns[3] = ParseSignaturePattern("zz");
+    for (auto &pattern : patterns) SelectAnchor(pattern);
+
+    const std::vector<std::size_t> indices = {0, 1, 2, 3};
+    const auto buckets = BucketByAnchorByte(
+        indices, [&patterns](std::size_t index) -> const SignaturePattern & {
+          return patterns[index];
+        });
+
+    check(buckets[0x48].size() == 3, "0x48 reaches both exact anchors and the 4? anchor");
+    check(buckets[0x40].size() == 1 && buckets[0x40][0] == 1, "0x40 only reaches the 4? anchor");
+    check(buckets[0x49].size() == 1 && buckets[0x49][0] == 1, "0x49 only reaches the 4? anchor");
+    check(buckets[0x00].empty(), "a byte no anchor accepts reaches nothing");
+
+    std::size_t exactBucketHits = 0;
+    bool invalidIndexed = false;
+    for (const auto &bucket : buckets) {
+      exactBucketHits += static_cast<std::size_t>(std::count(bucket.begin(), bucket.end(), 0));
+      exactBucketHits += static_cast<std::size_t>(std::count(bucket.begin(), bucket.end(), 2));
+      invalidIndexed = invalidIndexed || std::count(bucket.begin(), bucket.end(), 3) != 0;
+    }
+    check(exactBucketHits == 2, "each exact anchor lands in exactly one bucket");
+    check(!invalidIndexed, "an invalid pattern is never bucketed");
   }
 
   if (g_failures != 0) {

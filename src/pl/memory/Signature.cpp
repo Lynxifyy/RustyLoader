@@ -81,10 +81,6 @@ inline ParsedPattern parsePattern(std::string_view signature) {
   return pl::memory::ParseSignaturePattern(signature);
 }
 
-inline bool matches(PatternByte pattern, uint8_t value) {
-  return pl::memory::PatternMatches(pattern, value);
-}
-
 inline bool isExactByte(PatternByte byte) { return pl::memory::IsExactByte(byte); }
 
 inline void selectAnchor(ParsedPattern &pattern) { pl::memory::SelectAnchor(pattern); }
@@ -470,6 +466,12 @@ void scanCompiledPatterns(const std::vector<MemoryRegion> &regions,
 
   std::vector<size_t> maskedPatterns;
   const auto nodes = buildAnchorAutomaton(patterns, active, maskedPatterns);
+  // Only the masked patterns whose anchor can match the byte being examined are tested, instead of
+  // every masked pattern on every byte of the module.
+  const auto maskedByByte = pl::memory::BucketByAnchorByte(
+      maskedPatterns, [&patterns](size_t index) -> const ParsedPattern & {
+        return patterns[index].pattern;
+      });
 
   auto tryMatch = [&](uintptr_t bufferBase, const uint8_t *data, size_t bufferSize,
                       size_t anchorOffset, size_t patternIndex) {
@@ -536,12 +538,9 @@ void scanCompiledPatterns(const std::vector<MemoryRegion> &regions,
           }
         }
 
-        for (const size_t patternIndex : maskedPatterns) {
+        for (const size_t patternIndex : maskedByByte[data[offset]]) {
           if (!active[patternIndex]) continue;
-          const auto &pattern = patterns[patternIndex].pattern;
-          if (matches(pattern.bytes[pattern.anchorIndex], data[offset])) {
-            tryMatch(bufferBase, data, read, offset, patternIndex);
-          }
+          tryMatch(bufferBase, data, read, offset, patternIndex);
         }
       }
     }

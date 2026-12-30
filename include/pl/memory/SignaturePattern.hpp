@@ -19,6 +19,7 @@
  */
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
@@ -298,6 +299,37 @@ inline void SelectAnchor(SignaturePattern &pattern) {
   }
   pattern.anchorIndex = bestIndex;
   pattern.anchorSize = 1;
+}
+
+/**
+ * @brief Buckets pattern indices by every byte value their masked anchor accepts.
+ *
+ * A pattern whose anchor is exact only ever matches one byte value; a pattern with a nibble
+ * wildcard anchor (`4?`) matches sixteen. The scan used to test every such pattern against every
+ * byte of a module, which on a ~220 MB `.text` is the dominant cost after the exact-anchor
+ * automaton. Indexing by the accepted byte values means the scan only touches the patterns that
+ * can match the byte it is looking at.
+ *
+ * `patternAt` maps an index to the pattern, so a caller that keeps its own wrapper struct does not
+ * have to copy the patterns into a second vector.
+ */
+template <typename PatternAt>
+inline std::array<std::vector<std::size_t>, 256>
+BucketByAnchorByte(const std::vector<std::size_t> &indices, PatternAt patternAt) {
+  std::array<std::vector<std::size_t>, 256> buckets;
+  for (const std::size_t index : indices) {
+    const SignaturePattern &pattern = patternAt(index);
+    if (!pattern.valid()) {
+      continue;
+    }
+    const PatternByte anchor = pattern.bytes[pattern.anchorIndex];
+    for (std::size_t value = 0; value < 256; ++value) {
+      if (PatternMatches(anchor, static_cast<std::uint8_t>(value))) {
+        buckets[value].push_back(index);
+      }
+    }
+  }
+  return buckets;
 }
 
 } // namespace pl::memory
