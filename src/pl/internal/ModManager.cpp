@@ -119,8 +119,13 @@ void ModManager::DisableAndUnloadLoadedMods() {
       continue;
     }
 
-    if (entry->state == LoadedModState::Enabled &&
-        disableLoadedModEntry(*entry)) {
+    if (entry->state == LoadedModState::Enabled) {
+      if (!disableLoadedModEntry(*entry)) {
+        rustyLoaderLogger.error(
+            "Refusing to unload mod {}: disable failed; keeping library mapped to avoid UAF",
+            entry->modId);
+        continue;
+      }
       setLoadedModState(key, LoadedModState::Loaded);
     }
 

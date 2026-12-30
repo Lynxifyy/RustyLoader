@@ -147,7 +147,9 @@ int hook(FuncPtr target, FuncPtr detour, FuncPtr *original,
   std::call_once(initFlag, []() {
     // Surface GlossHook's own "Hook success !" / "Hook failed !" and trampoline-allocation
     // lines, so logcat pinpoints the failing install and whether the trampoline came up.
+#ifndef NDEBUG
     GlossEnableLog(true);
+#endif
     GlossInit(false);
   });
 
@@ -190,6 +192,8 @@ int hook(FuncPtr target, FuncPtr detour, FuncPtr *original,
   h->target = target;
   h->origin = target;
 
+  // Save the caller's prior slot so a rolled-back install never leaves a dangling trampoline.
+  const FuncPtr priorOriginal = *original;
   // GlossHook writes the trampoline into this out pointer as it installs the jump. Pass the
   // caller's slot directly, not a local, so the detour can never run against an unset "original":
   // a detour installed while the render thread is presenting used to tail-branch through a null
@@ -198,10 +202,11 @@ int hook(FuncPtr target, FuncPtr detour, FuncPtr *original,
                              reinterpret_cast<void *>(detour),
                              reinterpret_cast<void **>(original));
   if (!h->glossHandle) {
+    *original = priorOriginal;
     rustyLoaderLogger.error("hook({}): GlossHook install failed at {}", name, target);
     return -1;
   }
-  if (original != nullptr && *original != nullptr) {
+  if (*original != nullptr) {
     h->origin = *original;
   }
 
@@ -217,6 +222,7 @@ int hook(FuncPtr target, FuncPtr detour, FuncPtr *original,
         target);
     GlossHookDelete(h->glossHandle);
     h->glossHandle = nullptr;
+    *original = priorOriginal;
     return -1;
   }
 

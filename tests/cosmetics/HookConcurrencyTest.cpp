@@ -31,6 +31,9 @@ namespace {
 
 std::atomic<int> g_installCount{0};
 std::atomic<int> g_deleteCount{0};
+// When false the fake "succeeds" without writing the jump, which is the half-patched entry the
+// post-install prologue read-back exists to catch.
+std::atomic<bool> g_writeBranch{true};
 
 // A plausible, non-branch AArch64 word (`add x29, sp, #0`) for the scratch target's prologue.
 constexpr std::uint32_t kPlausiblePrologue = 0x910003FDU;
@@ -47,7 +50,9 @@ extern "C" void GlossEnableLog(bool) {}
 
 extern "C" GHook GlossHook(void *sym_addr, void *new_func, void **old_func) {
   g_installCount.fetch_add(1, std::memory_order_relaxed);
-  *static_cast<std::uint32_t *>(sym_addr) = kBranchWord;
+  if (g_writeBranch.load(std::memory_order_relaxed)) {
+    *static_cast<std::uint32_t *>(sym_addr) = kBranchWord;
+  }
   if (old_func != nullptr) *old_func = sym_addr;
   (void)new_func;
   return reinterpret_cast<GHook>(0x1);
@@ -122,6 +127,26 @@ int main() {
     expect(g_installCount.load() == 1, "the same detour does not patch the target twice");
     expect(pl::memory::hookCount() == 1, "one target is recorded");
     pl::memory::unhookAll();
+  }
+
+  // A backend that reports success but writes nothing must be backed out, and the caller's
+  // `original` slot must be restored: leaving the trampoline pointer behind would let a mod that
+  // checks "is the hook active?" call into a deleted trampoline.
+  {
+    g_installCount.store(0);
+    g_deleteCount.store(0);
+    *static_cast<std::uint32_t *>(page) = kPlausiblePrologue;
+    g_writeBranch.store(false);
+    pl::memory::FuncPtr const prior = g_detours[7];
+    pl::memory::FuncPtr slot = prior;
+    expect(pl::memory::hook(target, g_detours[0], &slot,
+                            pl::memory::HookPriority::Normal, "rollback") == -1,
+           "an install whose prologue read-back fails is refused");
+    expect(slot == prior, "a rolled-back install restores the caller's original slot");
+    expect(g_deleteCount.load() == 1, "the failed install deletes its backend hook");
+    expect(pl::memory::hookCount() == 0, "a rolled-back install records no target");
+    g_writeBranch.store(true);
+    *static_cast<std::uint32_t *>(page) = kPlausiblePrologue;
   }
 
   // Race many threads onto one fresh target. Exactly one backend install may happen.

@@ -251,8 +251,9 @@ uintptr_t resolveVtable(std::string_view typeInfoName, std::string_view moduleNa
 
   ensureGlossInitialized();
 
+  const std::string module(moduleName);
   size_t rodataSize = 0;
-  const uintptr_t rodata = GlossGetLibSection(moduleName.data(), ".rodata", &rodataSize);
+  const uintptr_t rodata = GlossGetLibSection(module.c_str(), ".rodata", &rodataSize);
   if (!rodata || rodataSize == 0) {
     return 0;
   }
@@ -264,7 +265,7 @@ uintptr_t resolveVtable(std::string_view typeInfoName, std::string_view moduleNa
 
   size_t dataRelRoSize = 0;
   const uintptr_t dataRelRo =
-      GlossGetLibSection(moduleName.data(), ".data.rel.ro", &dataRelRoSize);
+      GlossGetLibSection(module.c_str(), ".data.rel.ro", &dataRelRoSize);
   if (!dataRelRo || dataRelRoSize == 0) {
     return 0;
   }
@@ -364,11 +365,13 @@ uintptr_t resolveVtableSlotReferencingString(std::string_view typeInfoName,
   const uintptr_t typeInfo = findTypeInfo(dataRelRo, dataRelRoSize, typeName);
   if (!typeInfo) return 0;
 
-  // The needle is a NUL-terminated diagnostic string; find its address in .rodata.
-  const uintptr_t needleAddr = findBytes(rodata, rodataSize, needle.data(), needle.size() + 1);
+  // Copy `needle` so we pass a guaranteed NUL-terminated buffer to findBytes.
+  const std::string needleStr(needle);
+  const uintptr_t needleAddr =
+      findBytes(rodata, rodataSize, needleStr.c_str(), needleStr.size() + 1);
   if (!needleAddr) {
     rustyLoaderLogger.debug("resolveVtableSlotReferencingString: needle '{}' not in .rodata",
-                          std::string(needle));
+                          needleStr);
     return 0;
   }
 

@@ -553,7 +553,7 @@ void scanCompiledPatterns(const std::vector<MemoryRegion> &regions,
       // already treats 0 as "not found" and keeps its fallback path, so the cost of a moved build is
       // a missing hook, not a patched wrong address.
       rustyLoaderLogger.warn(
-          "signature {} is ambiguous ({} sites in the first window alone); refusing to "
+          "signature {} is ambiguous ({} sites found); refusing to "
           "resolve it - the rules need a longer or more specific pattern for this build",
           patterns[i].signature, matchCounts[i]);
       results[patterns[i].signature] = 0;

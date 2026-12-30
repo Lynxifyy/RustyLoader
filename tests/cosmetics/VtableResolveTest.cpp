@@ -12,11 +12,14 @@
 // The library is stubbed through GlossGetLibSection: a single page holding `.text`, `.rodata` and
 // `.data.rel.ro` at fixed offsets, which is what lets the function's `adrp #0` reach the needle.
 #include "pl/memory/Signature.hpp"
+#include "pl/memory/Vtable.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <string>
+#include <string_view>
 
 extern "C" uintptr_t GlossGetLibSection(const char *lib, const char *sec, size_t *size);
 extern "C" void GlossInit(bool init_linker);
@@ -109,6 +112,21 @@ int main() {
                 static_cast<unsigned long>(expected), kExpectedSlot);
     return 1;
   }
+  // A module name handed in as a substring view has no trailing NUL. The resolver must copy it
+  // before calling the backend's C API (`GlossGetLibSection(const char *, ...)`), or the strcmp
+  // inside the backend reads past the view and the lookup silently fails.
+  const std::string padded = "libminecraftpe.soEXTRA";
+  const std::string_view unterminated(padded.data(), std::strlen("libminecraftpe.so"));
+  if (pl::memory::resolveVtable(kTypeName, unterminated) == 0) {
+    std::printf("FAIL: resolveVtable rejected an unterminated module-name view\n");
+    return 1;
+  }
+  if (pl::memory::resolveVtableFunction(kTypeName, kExpectedSlot, unterminated) != expected) {
+    std::printf("FAIL: resolveVtableFunction rejected an unterminated module-name view\n");
+    return 1;
+  }
+
   std::printf("PASS: resolved the render function at slot %zu\n", slot);
+  std::printf("PASS: accepted an unterminated module-name view\n");
   return 0;
 }
