@@ -18,8 +18,10 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <string>
 #include <string_view>
+#include <system_error>
 
 extern "C" uintptr_t GlossGetLibSection(const char *lib, const char *sec, size_t *size);
 extern "C" void GlossInit(bool init_linker);
@@ -68,6 +70,24 @@ extern "C" uintptr_t GlossGetLibSection(const char *lib, const char *sec, size_t
 extern "C" void GlossInit(bool /*init_linker*/) {}
 
 extern "C" int __android_log_print(int, const char *, const char *, ...) { return 0; }
+
+// The on-disk cache needs a module identity, which this test cannot read from /proc, so the stubs
+// describe the fixture: the blob is the module, at its own address, with a fixed build id. An empty
+// directory means "caching off", which is the default and the path the checks above exercise.
+namespace pl::memory {
+
+std::string gTestCacheDirectory;
+
+std::string ResolutionCacheDirectory() { return gTestCacheDirectory; }
+
+bool ReadModuleIdentity(std::string_view /*moduleName*/, ModuleIdentity &out) {
+  if (gTestCacheDirectory.empty()) return false;
+  out.base = blobBase();
+  out.buildId = "testbuild";
+  return true;
+}
+
+} // namespace pl::memory
 
 // Builds the object graph and returns the render function address the resolver must find.
 static uintptr_t buildFixture() {
@@ -124,6 +144,46 @@ int main() {
   if (pl::memory::resolveVtableFunction(kTypeName, kExpectedSlot, unterminated) != expected) {
     std::printf("FAIL: resolveVtableFunction rejected an unterminated module-name view\n");
     return 1;
+  }
+
+  // The on-disk cache: the first resolve writes the answer, and a second one must come from the file
+  // rather than from a scan. The type name is erased from `.rodata` between the two calls, so a scan
+  // would fail -- an answer therefore proves the cached offset was used.
+  {
+    const std::filesystem::path directory =
+        std::filesystem::temp_directory_path() / "rustyloader-vtable-cache-test";
+    std::error_code ec;
+    std::filesystem::remove_all(directory, ec);
+    std::filesystem::create_directories(directory, ec);
+    pl::memory::gTestCacheDirectory = directory.string();
+
+    buildFixture();
+    const uintptr_t first = pl::memory::resolveVtable(kTypeName, "libminecraftpe.so");
+    if (first == 0) {
+      std::printf("FAIL: resolveVtable found nothing with caching enabled\n");
+      return 1;
+    }
+
+    bool wroteFile = false;
+    for (const auto &entry : std::filesystem::directory_iterator(directory, ec)) {
+      wroteFile = wroteFile || entry.path().extension() == ".vtcache";
+    }
+    if (!wroteFile) {
+      std::printf("FAIL: the first resolve wrote no cache file\n");
+      return 1;
+    }
+
+    std::memset(gBlob + kNameOffset, 0, std::strlen(kTypeName));
+    const uintptr_t second = pl::memory::resolveVtable(kTypeName, "libminecraftpe.so");
+    if (second != first) {
+      std::printf("FAIL: second resolve returned %#lx, expected the cached %#lx\n",
+                  static_cast<unsigned long>(second), static_cast<unsigned long>(first));
+      return 1;
+    }
+    std::printf("PASS: a second resolve is answered from the on-disk cache\n");
+
+    std::filesystem::remove_all(directory, ec);
+    pl::memory::gTestCacheDirectory.clear();
   }
 
   std::printf("PASS: resolved the render function at slot %zu\n", slot);

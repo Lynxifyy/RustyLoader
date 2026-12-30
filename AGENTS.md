@@ -31,7 +31,18 @@
   the overlap is what keeps a match spanning a boundary.
 - **The signature cache is keyed by the module's ELF build id** (`pl/memory/ElfBuildId.hpp`), so a
   game update relinks `libminecraftpe`, the id changes, and the patterns are re-derived instead of
-  answered from the previous build. The module cache is re-validated with a mapped-region probe.
+  answered from the previous build. The module cache is re-validated with two probes (ELF magic at
+  the base and the last region), not one per region: bionic unmaps a library's reservation as a
+  single range, so per-region probes only bought syscalls.
+- **Vtable resolutions are cached on disk too** (`pl/memory/VtableCache.hpp`, `VtableCache.cpp`).
+  The resolved RVA is stored per module build id in the same directory as the signature cache
+  (`SetSignatureCacheDirectory`, shared through `ResolutionCacheDirectory()`), keyed `v:<type>` for
+  an address point and `s:<type>:<slot>` for one slot. A hit is validated against `.data.rel.ro`
+  before it is trusted, and a miss falls back to the scan, so an unset directory is the
+  always-correct path. Writes go through `WriteFileAtomically`.
+- The exact-anchor scan skips the automaton transition for a byte that starts no anchor while it is
+  in the root state, and masked patterns are bucketed by the byte values their anchor accepts
+  (`BucketByAnchorByte`), so neither cost is paid per byte of `.text`.
 - A lookup never `dlopen`s: only `RTLD_NOLOAD`, so resolving a signature cannot load a library as
   a side effect or leak a handle.
 - Per-version byte signatures and offsets come from `GameHookRules` JSON, configured

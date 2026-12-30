@@ -34,10 +34,30 @@ struct CachedSignature {
 inline constexpr std::string_view kSignatureScanCacheMagic = "chimerasigcache1";
 
 /**
+ * @brief Serialises a keyed offset cache with an explicit magic line.
+ *
+ * Format: the magic line, then `buildId`, then one `offset hex key` line per entry. A key that
+ * contained a newline cannot be represented and is skipped; the resolver's rule names and the
+ * vtable cache's keys never do, and skipping is safer than writing a file the parser would misread.
+ *
+ * The signature and vtable caches share this shape but pass different magics, so a file written by
+ * one is rejected by the other instead of being parsed as the wrong kind of key.
+ */
+std::string SerializeOffsetCache(
+    std::string_view magic, std::string_view buildId,
+    const std::unordered_map<std::string, std::uintptr_t> &entries);
+
+/**
+ * @brief Parses a keyed offset cache, refusing a file for a different build or of another kind.
+ */
+bool ParseOffsetCache(std::string_view text, std::string_view magic,
+                      std::string_view expectedBuildId,
+                      std::unordered_map<std::string, std::uintptr_t> &out);
+
+/**
  * @brief Serialises a scan result.
  *
- * Format: the magic line, then `buildId`, then one `offset hex signature` line per entry. A
- * signature that contained a newline cannot be represented and is skipped; the resolver's rule
+ * A signature that contained a newline cannot be represented and is skipped; the resolver's rule
  * names never do, and skipping is safer than writing a file the parser would misread.
  */
 std::string SerializeSignatureScanCache(

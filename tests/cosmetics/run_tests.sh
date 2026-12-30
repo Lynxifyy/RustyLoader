@@ -273,6 +273,8 @@ echo "== VtableResolveTest =="
 "$cxx" -std=c++20 -O1 -g -DFMT_HEADER_ONLY \
   -I"$here/../host-shims" -I"$root/include" -I"$root/src" -I"$fmt_include" \
   "$root/src/pl/memory/Vtable.cpp" \
+  "$root/src/pl/memory/VtableCache.cpp" \
+  "$root/src/pl/memory/SignatureScanCache.cpp" \
   "$here/VtableResolveTest.cpp" \
   -o "$work/VtableResolveTest"
 "$work/VtableResolveTest"
@@ -330,6 +332,14 @@ compile_run ElfBuildIdTest \
 compile_run SignatureScanCacheTest \
   "$root/src/pl/memory/SignatureScanCache.cpp" \
   "$here/SignatureScanCacheTest.cpp"
+
+# The vtable cache reuses that format with its own magic: an RTTI resolution is an offset from the
+# load base too, keyed by the same build id, so a repeat launch skips the `.rodata`/`.data.rel.ro`
+# walk and a game update cannot read the previous build's answer.
+compile_run VtableCacheTest \
+  "$root/src/pl/memory/SignatureScanCache.cpp" \
+  "$root/src/pl/memory/VtableCache.cpp" \
+  "$here/VtableCacheTest.cpp"
 
 # The native-mod manifest validation is a pure header: it decides whether a manifest is
 # well formed and names the field that failed, so an author has something to fix.

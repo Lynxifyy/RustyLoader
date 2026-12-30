@@ -1,13 +1,20 @@
 #include "pl/memory/Vtable.hpp"
 
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <limits>
 #include <mutex>
 #include <string>
+#include <system_error>
 #include <unordered_map>
 
 #include "pl/Gloss.h"
 #include "pl/Logger.hpp"
+#include "pl/memory/AtomicFileWrite.hpp"
+#include "pl/memory/Signature.hpp"
+#include "pl/memory/VtableCache.hpp"
 
 namespace pl::memory {
 namespace {
@@ -18,8 +25,7 @@ std::once_flag glossInitOnce;
 // and `.data.rel.ro`, which is real work, and the same (type, slot) pair is resolved from more
 // than one call site (the render feed and the cosmetics hook both ask for the LivePlayerRenderer
 // slot). The key carries the module name, not an address, because addresses move with ASLR on every
-// launch; the memo is therefore per-process, and the honest note is that no on-disk cache can store
-// the answer for the next launch. What it saves is the repeated scan inside one session.
+// launch; this memo is per-process. The cross-launch answer lives in the on-disk cache below.
 std::unordered_map<std::string, uintptr_t> gVtableSlotMemo;
 std::mutex gVtableSlotMemoMutex;
 
@@ -38,6 +44,108 @@ void ensureGlossInitialized() {
   // Android linker's own do_dlopen/do_dlsym via an inline hook; on this build that faults
   // (the "Start hook linker..." -> SIGSEGV sequence) and it is not needed here.
   std::call_once(glossInitOnce, [] { GlossInit(false); });
+}
+
+// The on-disk vtable cache. A resolved vtable address point or slot is an offset from the module's
+// load base, and the base and the build id are stable for one install, so the next launch can skip
+// the `.rodata`/`.data.rel.ro` walk. The file is keyed by the ELF build id, so a game update
+// re-scans instead of answering from the previous build's offsets.
+struct VtableDiskCache {
+  std::string moduleName;
+  std::string buildId;
+  std::uintptr_t base = 0;
+  bool loaded = false;
+  std::unordered_map<std::string, std::uintptr_t> entries;
+};
+
+std::mutex gVtableDiskCacheMutex;
+VtableDiskCache gVtableDiskCache;
+
+std::filesystem::path VtableCacheFilePath(const std::string &directory,
+                                          std::string_view moduleName,
+                                          std::string_view buildId) {
+  std::string fileName;
+  fileName.reserve(moduleName.size() + buildId.size() + 16);
+  fileName.append(moduleName).append(".").append(buildId).append(".vtcache");
+  return std::filesystem::path(directory) / fileName;
+}
+
+// Loads the cache file once per module build. False means "no cache for this module": the launcher
+// has not set a directory, the module cannot be identified, or the file is absent or for another
+// build. The caller then scans, which is always correct, only slower.
+bool EnsureVtableDiskCache(std::string_view moduleName) {
+  std::lock_guard lock(gVtableDiskCacheMutex);
+  if (gVtableDiskCache.loaded && gVtableDiskCache.moduleName == moduleName) {
+    return !gVtableDiskCache.buildId.empty();
+  }
+
+  gVtableDiskCache = VtableDiskCache{};
+  gVtableDiskCache.moduleName = std::string(moduleName);
+
+  const std::string directory = ResolutionCacheDirectory();
+  if (directory.empty()) return false;
+
+  ModuleIdentity identity;
+  if (!ReadModuleIdentity(moduleName, identity) || identity.base == 0 ||
+      identity.buildId.empty()) {
+    return false;
+  }
+  gVtableDiskCache.base = identity.base;
+  gVtableDiskCache.buildId = identity.buildId;
+
+  std::ifstream file(VtableCacheFilePath(directory, moduleName, identity.buildId),
+                     std::ios::binary);
+  if (file) {
+    const std::string text((std::istreambuf_iterator<char>(file)),
+                           std::istreambuf_iterator<char>());
+    ParseVtableCache(text, identity.buildId, gVtableDiskCache.entries);
+  }
+  gVtableDiskCache.loaded = true;
+  return true;
+}
+
+// Returns the cached absolute address for `key`, or 0. The result must land inside the section the
+// scan would have searched, so a stale offset from a reloaded mapping is dropped, not returned.
+uintptr_t LookupVtableDiskCache(std::string_view moduleName, std::string_view key,
+                                uintptr_t sectionBase, size_t sectionSize) {
+  if (sectionBase == 0 || sectionSize < sizeof(uintptr_t)) return 0;
+  if (!EnsureVtableDiskCache(moduleName)) return 0;
+
+  std::lock_guard lock(gVtableDiskCacheMutex);
+  const auto it = gVtableDiskCache.entries.find(std::string(key));
+  if (it == gVtableDiskCache.entries.end() || it->second == 0) return 0;
+  const uintptr_t address = gVtableDiskCache.base + it->second;
+  if (address < sectionBase || address - sectionBase > sectionSize - sizeof(uintptr_t)) {
+    return 0;
+  }
+  return address;
+}
+
+void StoreVtableDiskCache(std::string_view moduleName, std::string_view key,
+                          uintptr_t address) {
+  const std::string directory = ResolutionCacheDirectory();
+  if (directory.empty() || address == 0) return;
+  if (!EnsureVtableDiskCache(moduleName)) return;
+
+  std::string buildId;
+  std::unordered_map<std::string, std::uintptr_t> snapshot;
+  {
+    std::lock_guard lock(gVtableDiskCacheMutex);
+    if (gVtableDiskCache.base == 0 || address < gVtableDiskCache.base) return;
+    const std::uintptr_t offset = address - gVtableDiskCache.base;
+    const auto [it, inserted] = gVtableDiskCache.entries.emplace(std::string(key), offset);
+    if (!inserted && it->second == offset) return;
+    it->second = offset;
+    buildId = gVtableDiskCache.buildId;
+    snapshot = gVtableDiskCache.entries;
+  }
+
+  std::error_code ec;
+  std::filesystem::create_directories(directory, ec);
+  // Atomic: a kill mid-write must not truncate the file the previous launch wrote, or the next
+  // launch pays the full scan.
+  WriteFileAtomically(VtableCacheFilePath(directory, moduleName, buildId),
+                      SerializeVtableCache(buildId, snapshot));
 }
 
 std::string_view normalizeTypeInfoName(std::string_view typeInfoName) {
@@ -200,6 +308,23 @@ uintptr_t resolveVtableFunction(std::string_view typeInfoName, size_t slot,
 
   ensureGlossInitialized();
 
+  size_t dataRelRoSize = 0;
+  const uintptr_t dataRelRo =
+      GlossGetLibSection(module.c_str(), ".data.rel.ro", &dataRelRoSize);
+  if (!dataRelRo || dataRelRoSize == 0) {
+    return 0;
+  }
+
+  // A cached answer is checked against `.data.rel.ro` before it is trusted, so a stale offset is
+  // dropped instead of returning an address in an unrelated mapping.
+  const std::string cacheKey = VtableSlotCacheKey(normalizedName, slot);
+  if (const uintptr_t cached =
+          LookupVtableDiskCache(moduleName, cacheKey, dataRelRo, dataRelRoSize)) {
+    std::lock_guard<std::mutex> lock(gVtableSlotMemoMutex);
+    gVtableSlotMemo[memoKey] = cached;
+    return cached;
+  }
+
   size_t rodataSize = 0;
   const uintptr_t rodata =
       GlossGetLibSection(module.c_str(), ".rodata", &rodataSize);
@@ -210,13 +335,6 @@ uintptr_t resolveVtableFunction(std::string_view typeInfoName, size_t slot,
   const uintptr_t typeName =
       findBytes(rodata, rodataSize, name.c_str(), name.size() + 1);
   if (!typeName) {
-    return 0;
-  }
-
-  size_t dataRelRoSize = 0;
-  const uintptr_t dataRelRo =
-      GlossGetLibSection(module.c_str(), ".data.rel.ro", &dataRelRoSize);
-  if (!dataRelRo || dataRelRoSize == 0) {
     return 0;
   }
 
@@ -232,8 +350,11 @@ uintptr_t resolveVtableFunction(std::string_view typeInfoName, size_t slot,
   // Only a successful resolution is memoised: a 0 could be a module that is not fully mapped yet,
   // and a later call must be allowed to retry rather than read a stale failure for the session.
   if (resolved != 0) {
-    std::lock_guard<std::mutex> lock(gVtableSlotMemoMutex);
-    gVtableSlotMemo[memoKey] = resolved;
+    {
+      std::lock_guard<std::mutex> lock(gVtableSlotMemoMutex);
+      gVtableSlotMemo[memoKey] = resolved;
+    }
+    StoreVtableDiskCache(moduleName, cacheKey, resolved);
   }
   rustyLoaderLogger.debug("resolveVtableFunction({}, slot {}) -> {:#x} in {}",
                         normalizedName, slot, resolved, module);
@@ -252,6 +373,19 @@ uintptr_t resolveVtable(std::string_view typeInfoName, std::string_view moduleNa
   ensureGlossInitialized();
 
   const std::string module(moduleName);
+  size_t dataRelRoSize = 0;
+  const uintptr_t dataRelRo =
+      GlossGetLibSection(module.c_str(), ".data.rel.ro", &dataRelRoSize);
+  if (!dataRelRo || dataRelRoSize == 0) {
+    return 0;
+  }
+
+  const std::string cacheKey = VtableCacheKey(normalizedName);
+  if (const uintptr_t cached =
+          LookupVtableDiskCache(moduleName, cacheKey, dataRelRo, dataRelRoSize)) {
+    return cached;
+  }
+
   size_t rodataSize = 0;
   const uintptr_t rodata = GlossGetLibSection(module.c_str(), ".rodata", &rodataSize);
   if (!rodata || rodataSize == 0) {
@@ -263,12 +397,6 @@ uintptr_t resolveVtable(std::string_view typeInfoName, std::string_view moduleNa
     return 0;
   }
 
-  size_t dataRelRoSize = 0;
-  const uintptr_t dataRelRo =
-      GlossGetLibSection(module.c_str(), ".data.rel.ro", &dataRelRoSize);
-  if (!dataRelRo || dataRelRoSize == 0) {
-    return 0;
-  }
   const uintptr_t typeInfo = findTypeInfo(dataRelRo, dataRelRoSize, typeName);
   if (!typeInfo) {
     return 0;
@@ -278,7 +406,9 @@ uintptr_t resolveVtable(std::string_view typeInfoName, std::string_view moduleNa
   if (offset == 0) {
     return 0;
   }
-  return dataRelRo + offset + sizeof(uintptr_t);
+  const uintptr_t resolved = dataRelRo + offset + sizeof(uintptr_t);
+  StoreVtableDiskCache(moduleName, cacheKey, resolved);
+  return resolved;
 }
 
 namespace {

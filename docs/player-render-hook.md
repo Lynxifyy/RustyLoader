@@ -15,6 +15,12 @@ actually renders the player with, and so the same hook runs for non-local player
 name-resolution mechanism the local-player feed uses for `ClientInstance` slot 31. No
 per-build code address is baked in.
 
+The resolution is cached on disk (`VtableCache.cpp`) as an offset from the module's load base,
+keyed by the module's ELF build id, so a repeat launch reads the answer instead of walking
+`.rodata`/`.data.rel.ro` again. A game update changes the build id and the walk is redone; a
+cached offset that no longer lands inside `.data.rel.ro` is dropped. With no cache directory set
+(the default) the resolver scans, which is always correct, only slower.
+
 ### The slot index moves between builds — resolve it at runtime, do not hardcode it
 
 The primary-vtable slot for `render` is **not stable across builds**: it was verified as slot

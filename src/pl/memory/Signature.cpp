@@ -100,19 +100,22 @@ size_t ReadRegionSafely(uintptr_t start, size_t size, uint8_t *out);
 // region list no longer describes this module, and the caller re-reads it.
 bool RegionsAreMapped(const ModuleInfo &module) {
   if (module.regions.empty()) return false;
-  unsigned char probe = 0;
-  for (const auto &region : module.regions) {
-    iovec local{&probe, 1};
-    iovec remote{reinterpret_cast<void *>(region.start), 1};
-    if (::process_vm_readv(::getpid(), &local, 1, &remote, 1, 0) != 1) {
-      return false;
-    }
-  }
 
+  // Two probes rather than one per region. The dynamic linker unmaps a library's whole reservation
+  // as a single range (bionic's soinfo_free munmaps the span it reserved), so a module that is still
+  // loaded has all of its regions and an unloaded one has none; probing every region on every
+  // resolve only bought syscalls. The ELF magic at the base is the identity check -- another library
+  // mapped at the same address fails it -- and the last region catches a truncated mapping.
   unsigned char magic[4] = {};
   const size_t magicRead = ReadRegionSafely(module.base, sizeof(magic), magic);
   if (magicRead != sizeof(magic)) return false;
-  return magic[0] == 0x7F && magic[1] == 'E' && magic[2] == 'L' && magic[3] == 'F';
+  if (magic[0] != 0x7F || magic[1] != 'E' || magic[2] != 'L' || magic[3] != 'F') return false;
+
+  unsigned char probe = 0;
+  const auto &last = module.regions.back();
+  iovec local{&probe, 1};
+  iovec remote{reinterpret_cast<void *>(last.start), 1};
+  return ::process_vm_readv(::getpid(), &local, 1, &remote, 1, 0) == 1;
 }
 
 // Collects a module's readable regions, and its executable subset, by matching the **basename** of
@@ -473,6 +476,22 @@ void scanCompiledPatterns(const std::vector<MemoryRegion> &regions,
         return patterns[index].pattern;
       });
 
+  // The byte values that can start an exact anchor. At the root state every other byte transitions
+  // back to the root, so the transition-table load can be skipped for it: on a ~220 MB `.text` that
+  // is the difference between one dependent load per byte and one per candidate byte.
+  std::array<bool, 256> anchorStarts{};
+  for (size_t index = 0; index < patterns.size(); ++index) {
+    if (!active[index]) continue;
+    const auto &pattern = patterns[index].pattern;
+    bool exact = pattern.anchorSize != 0;
+    for (size_t i = 0; i < pattern.anchorSize && exact; ++i) {
+      exact = isExactByte(pattern.bytes[pattern.anchorIndex + i]);
+    }
+    if (exact) {
+      anchorStarts[pattern.bytes[pattern.anchorIndex].value] = true;
+    }
+  }
+
   auto tryMatch = [&](uintptr_t bufferBase, const uint8_t *data, size_t bufferSize,
                       size_t anchorOffset, size_t patternIndex) {
     if (!active[patternIndex]) return;
@@ -530,15 +549,21 @@ void scanCompiledPatterns(const std::vector<MemoryRegion> &regions,
       int state = 0;
 
       for (size_t offset = 0; offset < read && unresolved != 0; ++offset) {
-        state = nodes[state].next[data[offset]];
-        for (const size_t patternIndex : nodes[state].outputs) {
-          const auto anchorSize = patterns[patternIndex].pattern.anchorSize;
-          if (offset + 1 >= anchorSize) {
-            tryMatch(bufferBase, data, read, offset + 1 - anchorSize, patternIndex);
+        const uint8_t byte = data[offset];
+        // At the root state a byte that starts no anchor transitions back to the root, so the
+        // transition load is skipped for it. A masked pattern can still match here, which is why
+        // the bucket loop below runs either way.
+        if (state != 0 || anchorStarts[byte]) {
+          state = nodes[state].next[byte];
+          for (const size_t patternIndex : nodes[state].outputs) {
+            const auto anchorSize = patterns[patternIndex].pattern.anchorSize;
+            if (offset + 1 >= anchorSize) {
+              tryMatch(bufferBase, data, read, offset + 1 - anchorSize, patternIndex);
+            }
           }
         }
 
-        for (const size_t patternIndex : maskedByByte[data[offset]]) {
+        for (const size_t patternIndex : maskedByByte[byte]) {
           if (!active[patternIndex]) continue;
           tryMatch(bufferBase, data, read, offset, patternIndex);
         }
@@ -689,6 +714,17 @@ resolveSignatures(std::span<const std::string> signatures,
 void SetSignatureCacheDirectory(std::string_view directory) {
   std::lock_guard lock(g_cacheDirMutex);
   g_cacheDir.assign(directory);
+}
+
+std::string ResolutionCacheDirectory() { return CacheDirectory(); }
+
+bool ReadModuleIdentity(std::string_view moduleName, ModuleIdentity &out) {
+  if (moduleName.empty()) return false;
+  const ModuleInfo module = getModuleInfoFresh(std::string(moduleName));
+  if (module.base == 0) return false;
+  out.base = module.base;
+  out.buildId = module.buildId;
+  return true;
 }
 
 uintptr_t resolveSignature(std::string_view signature,

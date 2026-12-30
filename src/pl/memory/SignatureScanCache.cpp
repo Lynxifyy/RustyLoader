@@ -44,28 +44,29 @@ std::string_view NextLine(std::string_view &rest) {
 
 } // namespace
 
-std::string SerializeSignatureScanCache(
-    std::string_view buildId, const std::unordered_map<std::string, std::uintptr_t> &entries) {
+std::string SerializeOffsetCache(
+    std::string_view magic, std::string_view buildId,
+    const std::unordered_map<std::string, std::uintptr_t> &entries) {
   std::string out;
   out.reserve(64 + entries.size() * 48);
-  out.append(kSignatureScanCacheMagic).push_back('\n');
+  out.append(magic).push_back('\n');
   out.append(buildId).push_back('\n');
-  for (const auto &[signature, offset] : entries) {
-    if (offset == 0 || !IsSerialisable(signature)) continue;
+  for (const auto &[key, offset] : entries) {
+    if (offset == 0 || !IsSerialisable(key)) continue;
     out.append(HexOffset(offset)).push_back(' ');
-    out.append(signature).push_back('\n');
+    out.append(key).push_back('\n');
   }
   return out;
 }
 
-bool ParseSignatureScanCache(std::string_view text, std::string_view expectedBuildId,
-                             std::unordered_map<std::string, std::uintptr_t> &out) {
+bool ParseOffsetCache(std::string_view text, std::string_view magic,
+                      std::string_view expectedBuildId,
+                      std::unordered_map<std::string, std::uintptr_t> &out) {
   out.clear();
   if (text.empty() || expectedBuildId.empty()) return false;
 
   std::string_view rest = text;
-  const std::string_view magic = NextLine(rest);
-  if (magic != kSignatureScanCacheMagic) return false;
+  if (NextLine(rest) != magic) return false;
 
   const std::string_view buildId = NextLine(rest);
   if (buildId != expectedBuildId) return false;
@@ -79,11 +80,21 @@ bool ParseSignatureScanCache(std::string_view text, std::string_view expectedBui
     std::uintptr_t offset = 0;
     if (!ParseHexOffset(line.substr(0, space), offset) || offset == 0) continue;
 
-    const std::string_view signature = line.substr(space + 1);
-    if (!IsSerialisable(signature)) continue;
-    out.emplace(std::string(signature), offset);
+    const std::string_view key = line.substr(space + 1);
+    if (!IsSerialisable(key)) continue;
+    out.emplace(std::string(key), offset);
   }
   return true;
+}
+
+std::string SerializeSignatureScanCache(
+    std::string_view buildId, const std::unordered_map<std::string, std::uintptr_t> &entries) {
+  return SerializeOffsetCache(kSignatureScanCacheMagic, buildId, entries);
+}
+
+bool ParseSignatureScanCache(std::string_view text, std::string_view expectedBuildId,
+                             std::unordered_map<std::string, std::uintptr_t> &out) {
+  return ParseOffsetCache(text, kSignatureScanCacheMagic, expectedBuildId, out);
 }
 
 } // namespace pl::memory

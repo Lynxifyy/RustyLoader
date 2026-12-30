@@ -40,7 +40,39 @@ resolveSignatures(std::span<const std::string> signatures,
 PL_EXPORT bool isExecutableAddress(uintptr_t address, std::string_view moduleName);
 
 /**
- * @brief Sets the directory the on-disk signature scan cache is read from and written to.
+ * @brief A loaded module's identity: where it is mapped and which binary it is.
+ *
+ * An on-disk resolution cache keys on this pair. The build id changes on every relink, and the
+ * load base moves with ASLR, so a cached offset is only reusable for the exact pair it was
+ * derived from.
+ */
+struct ModuleIdentity {
+  std::uintptr_t base = 0;
+  std::string buildId;
+};
+
+/**
+ * @brief Reads a loaded module's load base and ELF build id.
+ *
+ * @return false when the module is not mapped or its build id cannot be read; a caller that
+ *         cannot identify the module must not read or write an on-disk cache for it.
+ */
+PL_EXPORT bool ReadModuleIdentity(std::string_view moduleName, ModuleIdentity &out);
+
+/**
+ * @brief The directory the resolution caches share (byte signatures and RTTI vtable slots).
+ *
+ * Empty until the launcher sets it, which disables every on-disk cache: nothing is read and
+ * nothing is written.
+ */
+PL_EXPORT std::string ResolutionCacheDirectory();
+
+/**
+ * @brief Sets the directory the on-disk resolution caches are read from and written to.
+ *
+ * The signature scan cache and the RTTI vtable cache share this directory (see
+ * `ResolutionCacheDirectory`); the name predates the vtable cache and is kept for the launcher's
+ * existing JNI call.
  *
  * A byte-pattern scan walks every executable mapping, and the offsets it finds are stable for a
  * given binary, so the result is worth keeping across launches. The cache is keyed by the module's
