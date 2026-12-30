@@ -177,6 +177,10 @@
   structure placement, the greedy mesher, the fluid automaton and the physics integrator. Every
   function is a **pure function of `(seed, coordinates, manifest)`** — no clock, no global RNG.
   That is the format's load-bearing rule: break it and multiplayer desyncs.
+- **`Chunk::blocks` is part of the C ABI** (`singularity-jni` copies the flat
+  `16 * 16 * height` array into the caller's buffer), so the 16³ paletted sub-chunk storage the
+  perf work wants is an ABI break, not an internal refactor: it needs a v2 entry point that returns
+  sections, with the flat array kept for the current one.
 - **`universe-jni` / `singularity-jni`** are the cdylibs (`libcaramel_universe.so`,
   `libcaramel_singularity.so`). They export JNI entry points **and** a small C ABI
   (`caramel_universe_*` / `caramel_singularity_*`). The C++ runtime reaches the `.universe` loader
