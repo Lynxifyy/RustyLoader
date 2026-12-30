@@ -124,7 +124,14 @@ pub fn surface_height(config: &TerrainConfig, world_x: i32, world_z: i32) -> i32
     let wx = world_x as f32;
     let wz = world_z as f32;
     let base = if config.warp > 0.0 {
-        noise::warped3(config.seed, wx / 256.0, 0.0, wz / 256.0, config.warp)
+        noise::warped3_octaves(
+            config.seed,
+            wx / 256.0,
+            0.0,
+            wz / 256.0,
+            config.warp,
+            config.octaves,
+        )
     } else {
         noise::fbm2(
             config.seed,
@@ -163,22 +170,26 @@ pub fn generate_chunk(config: &TerrainConfig, biomes: &BiomeRegistry, pos: Chunk
             let surface = surface_height(config, world_x, world_z);
             heightmap[(local_x + CHUNK_SIZE * local_z) as usize] = surface;
 
-            // A thin unbreakable floor, so the world has a bottom.
-            set_block(&mut blocks, config.height, local_x, 0, local_z, BEDROCK);
-            for y in 1..=surface {
-                let block = if y == surface {
-                    surface_block(&biome, surface, config)
-                } else if y > surface - 4 {
-                    DIRT
-                } else {
-                    STONE
-                };
-                set_block(&mut blocks, config.height, local_x, y, local_z, block);
+            // Column base index avoids repeating 6 bounds checks per block inside the hot loop.
+            let col = (local_x + CHUNK_SIZE * local_z) as usize;
+            const STRIDE_Y: usize = (CHUNK_SIZE * CHUNK_SIZE) as usize;
+            blocks[col] = BEDROCK;
+            let top = surface.min(config.height - 1);
+            let dirt_start = (surface - 3).max(1);
+            for y in 1..dirt_start.min(top) {
+                blocks[col + (y as usize) * STRIDE_Y] = STONE;
             }
-            // Water fills from the sea level up to the surface when the surface is below it.
+            for y in dirt_start..top {
+                blocks[col + (y as usize) * STRIDE_Y] = DIRT;
+            }
+            if top >= 1 {
+                blocks[col + (top as usize) * STRIDE_Y] = surface_block(&biome, surface, config);
+            }
+            // Water fills from the surface up to sea level when the surface is below it.
             if surface < config.sea_level {
-                for y in (surface + 1)..=config.sea_level {
-                    set_block(&mut blocks, config.height, local_x, y, local_z, WATER);
+                let water_top = config.sea_level.min(config.height - 1);
+                for y in (surface + 1)..=water_top {
+                    blocks[col + (y as usize) * STRIDE_Y] = WATER;
                 }
             }
         }
@@ -205,16 +216,6 @@ fn surface_block(biome: &str, surface: i32, config: &TerrainConfig) -> u8 {
     }
 }
 
-fn set_block(blocks: &mut [u8], height: i32, x: i32, y: i32, z: i32, block: u8) {
-    if x < 0 || x >= CHUNK_SIZE || z < 0 || z >= CHUNK_SIZE || y < 0 || y >= height {
-        return;
-    }
-    let index = (x + CHUNK_SIZE * (z + CHUNK_SIZE * y)) as usize;
-    if index < blocks.len() {
-        blocks[index] = block;
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -237,6 +238,21 @@ mod tests {
         assert_eq!(a.blocks, b.blocks);
         assert_eq!(a.heightmap, b.heightmap);
         assert_eq!(a.biome, b.biome);
+    }
+
+    #[test]
+    fn warped_terrain_uses_the_configured_octave_count() {
+        // `surface_height` used to call the warp path with a hardcoded 4 octaves, so a pack's
+        // `octaves` setting silently did nothing whenever `warp` was enabled.
+        let mut low = config();
+        low.warp = 1.0;
+        low.octaves = 1;
+        let mut high = config();
+        high.warp = 1.0;
+        high.octaves = 7;
+        let a = generate_chunk(&low, &registry(), ChunkPos { x: 0, z: 0 });
+        let b = generate_chunk(&high, &registry(), ChunkPos { x: 0, z: 0 });
+        assert_ne!(a.heightmap, b.heightmap);
     }
 
     #[test]
