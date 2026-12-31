@@ -629,6 +629,17 @@ compile_run WorldApplierTest \
   "$root/src/pl/replay/WorldApplier.cpp" \
   "$here/WorldApplierTest.cpp"
 
+# The offsets pack: the extractor's hand-off, refused unless a class and three slots are present.
+compile_run WorldOffsetsTest \
+  "$root/src/pl/replay/WorldOffsets.cpp" \
+  "$here/WorldOffsetsTest.cpp"
+
+# The world seam: all-or-nothing resolution from a pack.
+compile_run WorldSeamTest \
+  "$root/src/pl/replay/WorldOffsets.cpp" \
+  "$root/src/pl/replay/WorldSeam.cpp" \
+  "$here/WorldSeamTest.cpp"
+
 # The .crpl2 reader: a valid file, a cut-off file keeps its prefix, a corrupt segment stops the walk.
 compile_run Crpl2ReaderTest \
   "$root/src/pl/replay/Crpl2Archive.cpp" \

@@ -80,6 +80,9 @@ set(RUSTYLOADER_SOURCES
         src/pl/replay/Crpl2Archive.cpp
         src/pl/replay/Crpl2WorldRecords.cpp
         src/pl/replay/WorldApplier.cpp
+        src/pl/replay/WorldOffsets.cpp
+        src/pl/replay/WorldSeam.cpp
+        src/pl/replay/WorldSeamDevice.cpp
         src/pl/replay/Crpl2Playback.cpp
         src/pl/replay/Crpl2Player.cpp
         src/pl/replay/Crpl2Reader.cpp
