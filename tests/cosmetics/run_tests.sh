@@ -665,6 +665,17 @@ compile_run ReplayUiModelTest \
   "$root/src/pl/replay/ReplayUiModel.cpp" \
   "$here/ReplayUiModelTest.cpp"
 
+# The player wiring: packets to the dispatcher, the world to the sink.
+compile_run ReplayPlaybackControllerTest \
+  "$root/src/pl/replay/Crpl2Archive.cpp" \
+  "$root/src/pl/replay/Crpl2Reader.cpp" \
+  "$root/src/pl/replay/Crpl2Playback.cpp" \
+  "$root/src/pl/replay/Crpl2WorldRecords.cpp" \
+  "$root/src/pl/replay/WorldApplier.cpp" \
+  "$root/src/pl/replay/Crpl2Player.cpp" \
+  "$root/src/pl/replay/ReplayPlaybackController.cpp" \
+  "$here/ReplayPlaybackControllerTest.cpp"
+
 # The .crpl2 reader: a valid file, a cut-off file keeps its prefix, a corrupt segment stops the walk.
 compile_run Crpl2ReaderTest \
   "$root/src/pl/replay/Crpl2Archive.cpp" \

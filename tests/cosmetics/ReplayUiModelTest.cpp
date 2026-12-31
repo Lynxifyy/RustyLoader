@@ -9,6 +9,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <vector>
 
 #include "pl/replay/Crpl2Archive.hpp"
 #include "pl/replay/Crpl2Playback.hpp"
@@ -141,6 +142,27 @@ int main() {
   unreadable.SetError("x.crpl2", "Could not read the file");
   expect(!unreadable.loaded() && unreadable.StatusText() == "Could not read the file",
          "an unreadable file shows its error");
+
+  // The playback hook is the game side: seeking and advancing call it; a refusal pauses and shows.
+  std::vector<std::uint64_t> shown;
+  model.SetPlaybackHook([&](std::uint64_t tick, std::string &) {
+    shown.push_back(tick);
+    return true;
+  });
+  model.Seek(3);
+  expect(!shown.empty() && shown.back() == 3, "a seek shows the tick through the hook");
+  model.Play();
+  model.Advance(1);
+  expect(shown.back() == 4, "advancing shows the new tick through the hook");
+  model.SetPlaybackHook([](std::uint64_t, std::string &error) {
+    error = "The game refused";
+    return false;
+  });
+  model.Seek(2);
+  expect(model.state() == ReplayUiState::Paused, "a refused show pauses");
+  expect(model.lastError() == "The game refused", "the refusal keeps its error");
+  expect(model.StatusText().find("The game refused") != std::string::npos,
+         "the status shows the refusal");
 
   model.Close();
   expect(!model.loaded(), "close unloads the model");

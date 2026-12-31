@@ -11,6 +11,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -35,6 +36,9 @@ struct ReplayUiInfo {
   bool complete{false};
 };
 
+/** Shows a tick in the game. False with @p error when the game refused. */
+using PlaybackHook = std::function<bool(std::uint64_t tick, std::string &error)>;
+
 class ReplayUiModel {
  public:
   /** Parses @p bytes and loads it. False leaves the model unloaded with {@link info}'s error set. */
@@ -47,6 +51,10 @@ class ReplayUiModel {
 
   /** Marks the model unloaded with an error, for a file that could not be read. */
   void SetError(std::string_view name, std::string_view error);
+
+  /** Installs the game-side show; without it, seeking only previews the timeline. */
+  void SetPlaybackHook(PlaybackHook hook);
+  const std::string &lastError() const { return lastError_; }
 
   bool loaded() const { return info_.valid; }
   const ReplayUiInfo &info() const { return info_; }
@@ -79,6 +87,10 @@ class ReplayUiModel {
   std::optional<Crpl2Playback> playback_;
   ReplayUiState state_{ReplayUiState::Idle};
   std::uint64_t position_{0};
+  PlaybackHook hook_;
+  std::string lastError_;
+
+  void DispatchCurrent();
 };
 
 }  // namespace pl::replay

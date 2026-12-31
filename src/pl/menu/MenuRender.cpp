@@ -733,6 +733,8 @@ void RefreshReplay(MenuState &s) {
 
 void ReplayTab(ImVec2 o, MenuState &s) {
   RefreshReplay(s);
+  // The device layer owns the game side; the model calls it on every seek and advance.
+  s.replayUi.SetPlaybackHook(s.replayDispatch);
 
   // While a recording plays, advance its position from real time at 20 ticks per second. The model
   // owns the clamp and the finish transition.
@@ -868,8 +870,10 @@ void ReplayTab(ImVec2 o, MenuState &s) {
     ImGui::SetCursorScreenPos({r.x + 22, by + 112});
     ImGui::PushTextWrapPos(r.x + 22 + rw);
     ImGui::PushStyleColor(ImGuiCol_Text, theme::colour::Text3());
-    ImGui::TextUnformatted("Seeking previews the timeline. Playback dispatches to the game once the "
-                           "world seam is ready.");
+    ImGui::TextUnformatted(s.replayDispatch
+                               ? "Seeking and playing dispatch to the game."
+                               : "Seeking previews the timeline. Playback dispatches to the game "
+                                 "once the world seam is ready.");
     ImGui::PopStyleColor();
     ImGui::PopTextWrapPos();
     return;

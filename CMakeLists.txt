@@ -85,6 +85,8 @@ set(RUSTYLOADER_SOURCES
         src/pl/replay/WorldSeamDevice.cpp
         src/pl/replay/SeamWorldSink.cpp
         src/pl/replay/ReplayUiModel.cpp
+        src/pl/replay/ReplayPlaybackController.cpp
+        src/pl/replay/ReplayPlaybackDevice.cpp
         src/pl/replay/Crpl2Playback.cpp
         src/pl/replay/Crpl2Player.cpp
         src/pl/replay/Crpl2Reader.cpp

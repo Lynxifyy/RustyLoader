@@ -30,6 +30,7 @@ bool ReplayUiModel::LoadFromResult(std::string_view name, const Crpl2ReadResult 
   playback_.emplace(std::move(playback));
   state_ = ReplayUiState::Idle;
   position_ = info_.firstTick;
+  lastError_.clear();
   error.clear();
   return true;
 }
@@ -50,6 +51,19 @@ bool ReplayUiModel::Load(std::string_view name, std::string_view bytes, std::str
   return LoadFromResult(name, result, error);
 }
 
+void ReplayUiModel::SetPlaybackHook(PlaybackHook hook) { hook_ = std::move(hook); }
+
+void ReplayUiModel::DispatchCurrent() {
+  if (!hook_ || !loaded()) return;
+  std::string error;
+  if (hook_(position_, error)) {
+    lastError_.clear();
+    return;
+  }
+  lastError_ = error.empty() ? "The game refused the replay" : error;
+  if (state_ == ReplayUiState::Playing) state_ = ReplayUiState::Paused;
+}
+
 void ReplayUiModel::SetError(std::string_view name, std::string_view error) {
   info_ = ReplayUiInfo{};
   info_.name = std::string(name);
@@ -64,6 +78,7 @@ void ReplayUiModel::Close() {
   playback_.reset();
   state_ = ReplayUiState::Idle;
   position_ = 0;
+  lastError_.clear();
 }
 
 std::uint64_t ReplayUiModel::durationTicks() const {
@@ -79,6 +94,7 @@ std::uint64_t ReplayUiModel::Seek(std::uint64_t tick) {
   if (state_ == ReplayUiState::Playing || state_ == ReplayUiState::Finished) {
     state_ = ReplayUiState::Paused;
   }
+  DispatchCurrent();
   return position_;
 }
 
@@ -86,6 +102,7 @@ void ReplayUiModel::Play() {
   if (!loaded()) return;
   if (state_ == ReplayUiState::Finished) position_ = info_.firstTick;
   state_ = ReplayUiState::Playing;
+  DispatchCurrent();
 }
 
 void ReplayUiModel::Pause() {
@@ -96,12 +113,15 @@ void ReplayUiModel::Stop() {
   if (!loaded()) return;
   state_ = ReplayUiState::Idle;
   position_ = info_.firstTick;
+  lastError_.clear();
 }
 
 std::uint64_t ReplayUiModel::Advance(std::uint64_t ticks) {
   if (!loaded() || state_ != ReplayUiState::Playing) return position_;
+  const std::uint64_t before = position_;
   position_ = std::min(position_ + ticks, info_.lastTick);
   if (position_ >= info_.lastTick) state_ = ReplayUiState::Finished;
+  if (position_ != before) DispatchCurrent();
   return position_;
 }
 
@@ -126,7 +146,10 @@ std::string ReplayUiModel::StatusText() const {
   }
   const std::uint64_t elapsed =
       position_ >= info_.firstTick ? position_ - info_.firstTick : 0;
-  return std::string(state) + "  " + FormatTicks(elapsed) + " / " + FormatTicks(durationTicks());
+  std::string out =
+      std::string(state) + "  " + FormatTicks(elapsed) + " / " + FormatTicks(durationTicks());
+  if (!lastError_.empty()) out += "  -  " + lastError_;
+  return out;
 }
 
 std::string ReplayUiModel::MetadataText() const {
