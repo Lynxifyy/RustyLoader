@@ -14,7 +14,8 @@ bool PacketCapture::OnPacket(const void *packet) {
   if (packet == nullptr) return false;
 
   const std::uint32_t id = codec_.IdOf(packet);
-  if (id == 0 || FindPacket(id) == nullptr) {
+  const PacketSpec *spec = id == 0 ? nullptr : FindPacket(id);
+  if (spec == nullptr) {
     // A packet whose id this build has no row for cannot be rebuilt at playback time, so keeping
     // its bytes would produce a file that fails halfway through. Refuse it and say so.
     ++stats_.unknownId;
@@ -33,7 +34,7 @@ bool PacketCapture::OnPacket(const void *packet) {
     // caller that supplies a regressing clock gets the previous tick rather than a corrupt file.
     recorder_.AdvanceTo(tickSource_(), error);
   }
-  if (!recorder_.Capture(RecordKind::Packet, payload, error)) {
+  if (!recorder_.CapturePacket(id, spec->name, payload, error)) {
     return false;
   }
   ++stats_.recorded;

@@ -577,4 +577,18 @@ compile_run PresentFrameMathTest \
 compile_run FrameCallCounterTest \
   "$here/FrameCallCounterTest.cpp"
 
+# The .crpl2 writer: framing, per-segment CRC and the footer, parsed back by an independent reader.
+compile_run Crpl2ArchiveTest \
+  "$root/src/pl/replay/Crpl2Archive.cpp" \
+  "$here/Crpl2ArchiveTest.cpp"
+
+# The recorder wiring: a started recording writes both the .crpl and the classified .crpl2, and drops
+# the packets the lifecycle table ignores.
+compile_run RecorderCrpl2Test \
+  "$root/src/pl/replay/ReplayRecorder.cpp" \
+  "$root/src/pl/replay/ReplayArchive.cpp" \
+  "$root/src/pl/replay/ReplayPacketTable.cpp" \
+  "$root/src/pl/replay/Crpl2Archive.cpp" \
+  "$here/RecorderCrpl2Test.cpp"
+
 echo "all cosmetics host tests passed"
