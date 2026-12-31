@@ -61,12 +61,30 @@ Crpl2Playback::Crpl2Playback(const Crpl2ReadResult &read) {
 
   for (const auto &segment : read.segments) {
     switch (segment.type) {
-      case Crpl2SegmentType::BlockChange:
+      case Crpl2SegmentType::BlockChange: {
+        BlockChangeRecord record;
+        if (!DecodeBlockChangeRecord(segment.payload, record)) {
+          ok_ = false;
+          error_ = "a block-change segment is malformed";
+          return;
+        }
+        noteTick(record.tick);
+        blockChangeRecords_.push_back(record);
         ++blockChanges_;
         break;
-      case Crpl2SegmentType::Environment:
+      }
+      case Crpl2SegmentType::Environment: {
+        EnvironmentRecord record;
+        if (!DecodeEnvironmentRecord(segment.payload, record)) {
+          ok_ = false;
+          error_ = "an environment segment is malformed";
+          return;
+        }
+        noteTick(record.tick);
+        environmentRecords_.push_back(record);
         ++environments_;
         break;
+      }
       case Crpl2SegmentType::Meta:
       case Crpl2SegmentType::CameraTrack:
       case Crpl2SegmentType::Bookmark:
@@ -92,6 +110,27 @@ Crpl2Playback::Crpl2Playback(const Crpl2ReadResult &read) {
     }
   }
   ok_ = true;
+}
+
+std::vector<BlockChangeRecord> Crpl2Playback::BlockChangesUpTo(std::uint64_t tick) const {
+  std::vector<BlockChangeRecord> changes;
+  changes.reserve(blockChangeRecords_.size());
+  for (const auto &record : blockChangeRecords_) {
+    if (record.tick <= tick) changes.push_back(record);
+  }
+  return changes;
+}
+
+WorldPlan Crpl2Playback::PlanWorld(std::uint64_t tick) const {
+  WorldPlan plan;
+  plan.blockChanges = BlockChangesUpTo(tick);
+  for (const auto &record : environmentRecords_) {
+    if (record.tick <= tick && (!plan.hasEnvironment || record.tick >= plan.environment.tick)) {
+      plan.environment = record;
+      plan.hasEnvironment = true;
+    }
+  }
+  return plan;
 }
 
 std::vector<PlaybackPacket> Crpl2Playback::Plan(std::uint64_t targetTick) const {

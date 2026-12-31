@@ -78,6 +78,7 @@ set(RUSTYLOADER_SOURCES
         src/pl/menu/MenuHost.cpp
         src/pl/menu/MenuJni.cpp
         src/pl/replay/Crpl2Archive.cpp
+        src/pl/replay/Crpl2WorldRecords.cpp
         src/pl/replay/Crpl2Playback.cpp
         src/pl/replay/Crpl2Player.cpp
         src/pl/replay/Crpl2Reader.cpp

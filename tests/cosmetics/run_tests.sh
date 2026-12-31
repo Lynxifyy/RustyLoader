@@ -598,6 +598,28 @@ compile_run RecorderCrpl2Test \
   "$root/src/pl/replay/Crpl2Archive.cpp" \
   "$here/RecorderCrpl2Test.cpp"
 
+# World records: the block-change and environment codecs match the launcher's byte layout.
+compile_run Crpl2WorldRecordsTest \
+  "$root/src/pl/replay/Crpl2WorldRecords.cpp" \
+  "$here/Crpl2WorldRecordsTest.cpp"
+
+# World playback: block deltas accumulate, the environment is the latest sample, malformed fails.
+compile_run Crpl2WorldPlaybackTest \
+  "$root/src/pl/replay/Crpl2Archive.cpp" \
+  "$root/src/pl/replay/Crpl2WorldRecords.cpp" \
+  "$root/src/pl/replay/Crpl2Playback.cpp" \
+  "$here/Crpl2WorldPlaybackTest.cpp"
+
+# The recorder writes block/environment segments to the .crpl2 sibling.
+compile_run RecorderCrpl2WorldTest \
+  "$root/src/pl/replay/ReplayRecorder.cpp" \
+  "$root/src/pl/replay/ReplayArchive.cpp" \
+  "$root/src/pl/replay/ReplayPacketTable.cpp" \
+  "$root/src/pl/replay/Crpl2Archive.cpp" \
+  "$root/src/pl/replay/Crpl2Reader.cpp" \
+  "$root/src/pl/replay/Crpl2WorldRecords.cpp" \
+  "$here/RecorderCrpl2WorldTest.cpp"
+
 # The .crpl2 reader: a valid file, a cut-off file keeps its prefix, a corrupt segment stops the walk.
 compile_run Crpl2ReaderTest \
   "$root/src/pl/replay/Crpl2Archive.cpp" \

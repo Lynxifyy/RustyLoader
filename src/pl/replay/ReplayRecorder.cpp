@@ -112,6 +112,72 @@ bool Recorder::CapturePacket(std::uint32_t id, std::string_view name, std::strin
   return true;
 }
 
+bool Recorder::CaptureBlockChange(const BlockChangeRecord &record, std::string &error) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  if (state_ == State::Paused) {
+    error.clear();
+    return true;
+  }
+  if (state_ != State::Recording) {
+    error = "no recording is running";
+    return false;
+  }
+  if (stats_.accepted + stats_.dropped + stats_.blockChanges + stats_.environments >=
+      config_.maxRecords) {
+    stats_.truncated = true;
+    error = "the record limit was reached; the recording is truncated";
+    return false;
+  }
+  if (crpl2_ == nullptr) {
+    error = "the .crpl2 writer is not open";
+    return false;
+  }
+  const std::string encoded = EncodeBlockChangeRecord(record);
+  std::string writeError;
+  if (!crpl2_->Append(Crpl2SegmentType::BlockChange, encoded, writeError)) {
+    crpl2Error_ = writeError;
+    error = writeError;
+    return false;
+  }
+  ++stats_.blockChanges;
+  stats_.bytes += encoded.size();
+  error.clear();
+  return true;
+}
+
+bool Recorder::CaptureEnvironment(const EnvironmentRecord &record, std::string &error) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  if (state_ == State::Paused) {
+    error.clear();
+    return true;
+  }
+  if (state_ != State::Recording) {
+    error = "no recording is running";
+    return false;
+  }
+  if (stats_.accepted + stats_.dropped + stats_.blockChanges + stats_.environments >=
+      config_.maxRecords) {
+    stats_.truncated = true;
+    error = "the record limit was reached; the recording is truncated";
+    return false;
+  }
+  if (crpl2_ == nullptr) {
+    error = "the .crpl2 writer is not open";
+    return false;
+  }
+  const std::string encoded = EncodeEnvironmentRecord(record);
+  std::string writeError;
+  if (!crpl2_->Append(Crpl2SegmentType::Environment, encoded, writeError)) {
+    crpl2Error_ = writeError;
+    error = writeError;
+    return false;
+  }
+  ++stats_.environments;
+  stats_.bytes += encoded.size();
+  error.clear();
+  return true;
+}
+
 bool Recorder::CaptureLocked(RecordKind kind, std::string_view payload, std::string &error) {
   if (state_ == State::Paused) {
     // A pause is deliberate, so its packets are ignored rather than counted as failures.

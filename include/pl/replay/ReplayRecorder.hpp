@@ -23,6 +23,7 @@
 #include <string_view>
 
 #include "pl/replay/Crpl2Archive.hpp"
+#include "pl/replay/Crpl2WorldRecords.hpp"
 #include "pl/replay/ReplayArchive.hpp"
 
 namespace pl::replay {
@@ -45,6 +46,8 @@ class Recorder {
     std::uint64_t dropped{0};
     std::uint64_t ticks{0};
     std::uint64_t bytes{0};
+    std::uint64_t blockChanges{0};
+    std::uint64_t environments{0};
     bool truncated{false};
   };
 
@@ -73,6 +76,12 @@ class Recorder {
    */
   bool CapturePacket(std::uint32_t id, std::string_view name, std::string_view payload,
                      std::string &error);
+
+  /** Records one block change (a delta over the snapshot) at the current tick. .crpl2 only. */
+  bool CaptureBlockChange(const BlockChangeRecord &record, std::string &error);
+
+  /** Records one world time/weather sample at the current tick. .crpl2 only. */
+  bool CaptureEnvironment(const EnvironmentRecord &record, std::string &error);
 
   bool Pause();
   bool Resume();

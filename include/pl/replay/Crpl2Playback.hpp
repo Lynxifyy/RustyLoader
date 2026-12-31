@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "pl/replay/Crpl2Reader.hpp"
+#include "pl/replay/Crpl2WorldRecords.hpp"
 
 namespace pl::replay {
 
@@ -27,6 +28,13 @@ struct PlaybackPacket {
   std::uint32_t id{0};
   std::string name;
   std::string body;
+};
+
+/** The world state a player applies at a tick: block deltas in order and the latest environment. */
+struct WorldPlan {
+  std::vector<BlockChangeRecord> blockChanges;
+  bool hasEnvironment{false};
+  EnvironmentRecord environment;
 };
 
 /** Decodes a packet segment payload ({@code tick|id|name|body}). False on a malformed record. */
@@ -52,6 +60,15 @@ class Crpl2Playback {
   std::size_t blockChangeCount() const { return blockChanges_; }
   std::size_t environmentCount() const { return environments_; }
 
+  const std::vector<BlockChangeRecord> &blockChanges() const { return blockChangeRecords_; }
+  const std::vector<EnvironmentRecord> &environments() const { return environmentRecords_; }
+
+  /** Block deltas up to @p tick, in recorded order. */
+  std::vector<BlockChangeRecord> BlockChangesUpTo(std::uint64_t tick) const;
+
+  /** The world state to show at @p tick: block deltas up to it and the latest environment. */
+  WorldPlan PlanWorld(std::uint64_t tick) const;
+
  private:
   bool ok_{false};
   std::string error_;
@@ -64,6 +81,8 @@ class Crpl2Playback {
   std::vector<PlaybackPacket> config_;
   std::map<std::string, std::vector<PlaybackPacket>> latestSnapshots_;
   std::vector<PlaybackPacket> ordered_;
+  std::vector<BlockChangeRecord> blockChangeRecords_;
+  std::vector<EnvironmentRecord> environmentRecords_;
 };
 
 }  // namespace pl::replay
