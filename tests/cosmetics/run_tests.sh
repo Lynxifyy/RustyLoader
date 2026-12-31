@@ -640,6 +640,17 @@ compile_run WorldSeamTest \
   "$root/src/pl/replay/WorldSeam.cpp" \
   "$here/WorldSeamTest.cpp"
 
+# The seam-backed sink: dispatches through real callbacks, refuses until verified.
+compile_run SeamWorldSinkTest \
+  "$root/src/pl/replay/Crpl2Archive.cpp" \
+  "$root/src/pl/replay/Crpl2WorldRecords.cpp" \
+  "$root/src/pl/replay/Crpl2Playback.cpp" \
+  "$root/src/pl/replay/WorldApplier.cpp" \
+  "$root/src/pl/replay/WorldOffsets.cpp" \
+  "$root/src/pl/replay/WorldSeam.cpp" \
+  "$root/src/pl/replay/SeamWorldSink.cpp" \
+  "$here/SeamWorldSinkTest.cpp"
+
 # The .crpl2 reader: a valid file, a cut-off file keeps its prefix, a corrupt segment stops the walk.
 compile_run Crpl2ReaderTest \
   "$root/src/pl/replay/Crpl2Archive.cpp" \
