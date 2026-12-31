@@ -598,4 +598,18 @@ compile_run RecorderCrpl2Test \
   "$root/src/pl/replay/Crpl2Archive.cpp" \
   "$here/RecorderCrpl2Test.cpp"
 
+# The .crpl2 reader: a valid file, a cut-off file keeps its prefix, a corrupt segment stops the walk.
+compile_run Crpl2ReaderTest \
+  "$root/src/pl/replay/Crpl2Archive.cpp" \
+  "$root/src/pl/replay/Crpl2Reader.cpp" \
+  "$here/Crpl2ReaderTest.cpp"
+
+# The playback model: handshake first, the latest snapshot at or before the tick, then the ordered
+# events up to it; a future packet is not dispatched.
+compile_run Crpl2PlaybackTest \
+  "$root/src/pl/replay/Crpl2Archive.cpp" \
+  "$root/src/pl/replay/Crpl2Reader.cpp" \
+  "$root/src/pl/replay/Crpl2Playback.cpp" \
+  "$here/Crpl2PlaybackTest.cpp"
+
 echo "all cosmetics host tests passed"

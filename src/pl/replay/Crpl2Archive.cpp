@@ -49,6 +49,8 @@ bool WriteAll(std::FILE *file, std::string_view bytes) {
 
 }  // namespace
 
+std::uint32_t Crpl2Crc32(std::string_view bytes) { return Crc32(bytes); }
+
 std::optional<Crpl2SegmentType> ClassifyPacketForReplay(std::string_view name) {
   if (IsOneOf(name, {"MoveAbsoluteActor", "MovePlayer", "NetworkChunkPublisherUpdate",
                      "ChunkRadiusUpdated", "ContainerOpen", "ContainerClose", "InventoryContent",
@@ -68,6 +70,10 @@ std::optional<Crpl2SegmentType> ClassifyPacketForReplay(std::string_view name) {
     return Crpl2SegmentType::Snapshot;
   }
   return Crpl2SegmentType::Timeline;
+}
+
+bool IsSequenceSnapshot(std::string_view name) {
+  return IsOneOf(name, {"CraftingData", "UpdateSoftEnum", "CameraAimAssistPresets"});
 }
 
 std::string EncodePacketRecord(std::uint64_t tick, std::uint32_t id, std::string_view name,

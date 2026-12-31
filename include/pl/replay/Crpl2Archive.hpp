@@ -51,12 +51,22 @@ struct Crpl2Header {
   std::uint32_t flags{0};
 };
 
+/** CRC-32 (IEEE), the container's checksum; exposed so the reader shares one implementation. */
+std::uint32_t Crpl2Crc32(std::string_view bytes);
+
 /**
  * Classifies a packet by its stable name. {@code nullopt} means "do not record" (movement noise and
  * container UI); the rest map to the segment the recorder should write. Mirrors the launcher's
  * {@code PacketLifecycle} table.
  */
 std::optional<Crpl2SegmentType> ClassifyPacketForReplay(std::string_view name);
+
+/**
+ * True for snapshots that are order-sensitive (crafting data, soft enums): a player keeps every
+ * occurrence in order rather than only the latest. Everything else recorded as a snapshot is
+ * latest-wins.
+ */
+bool IsSequenceSnapshot(std::string_view name);
 
 /**
  * Encodes one packet as a segment payload: {@code tick u64 | id u32 | nameLen u16 | name |
