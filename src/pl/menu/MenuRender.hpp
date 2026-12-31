@@ -23,6 +23,7 @@
 
 #include "pl/menu/MenuTypes.hpp"
 #include "pl/menu/MenuWidgets.hpp"
+#include "pl/replay/ReplayUiModel.hpp"
 
 namespace pl::menu {
 
@@ -96,6 +97,11 @@ struct MenuState {
   float replayListRefresh = 0.0f;
   /** The recording row the player has asked to delete and is confirming; empty when none. */
   std::string replayPendingDelete;
+  /** The selected recording, and its loaded playback model (P5). */
+  std::string replaySelected;
+  pl::replay::ReplayUiModel replayUi;
+  /** Ticks accumulated from real time while a replay plays. */
+  float replayPlayAccum = 0.0f;
 
   // Voice chat
   bool voiceEnabled = false;   ///< The master switch: the proximity voice module is running.

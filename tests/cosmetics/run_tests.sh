@@ -211,6 +211,11 @@ echo "== MenuLayoutTest =="
   "$root/src/pl/menu/MenuRender.cpp" \
   "$root/src/pl/menu/MenuFilter.cpp" \
   "$root/src/pl/menu/MenuMerge.cpp" \
+  "$root/src/pl/replay/Crpl2Archive.cpp" \
+  "$root/src/pl/replay/Crpl2Reader.cpp" \
+  "$root/src/pl/replay/Crpl2Playback.cpp" \
+  "$root/src/pl/replay/Crpl2WorldRecords.cpp" \
+  "$root/src/pl/replay/ReplayUiModel.cpp" \
   "$here/MenuPreviewStub.cpp" \
   "$here/MenuReplayStub.cpp" \
   "$here/MenuLayoutTest.cpp" \
@@ -650,6 +655,15 @@ compile_run SeamWorldSinkTest \
   "$root/src/pl/replay/WorldSeam.cpp" \
   "$root/src/pl/replay/SeamWorldSink.cpp" \
   "$here/SeamWorldSinkTest.cpp"
+
+# The Replay tab's model: load, inspect, seek clamp, transport, labels.
+compile_run ReplayUiModelTest \
+  "$root/src/pl/replay/Crpl2Archive.cpp" \
+  "$root/src/pl/replay/Crpl2Reader.cpp" \
+  "$root/src/pl/replay/Crpl2Playback.cpp" \
+  "$root/src/pl/replay/Crpl2WorldRecords.cpp" \
+  "$root/src/pl/replay/ReplayUiModel.cpp" \
+  "$here/ReplayUiModelTest.cpp"
 
 # The .crpl2 reader: a valid file, a cut-off file keeps its prefix, a corrupt segment stops the walk.
 compile_run Crpl2ReaderTest \

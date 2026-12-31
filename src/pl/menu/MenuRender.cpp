@@ -734,6 +734,17 @@ void RefreshReplay(MenuState &s) {
 void ReplayTab(ImVec2 o, MenuState &s) {
   RefreshReplay(s);
 
+  // While a recording plays, advance its position from real time at 20 ticks per second. The model
+  // owns the clamp and the finish transition.
+  if (s.replayUi.state() == pl::replay::ReplayUiState::Playing) {
+    s.replayPlayAccum += ImGui::GetIO().DeltaTime * 20.0f;
+    const std::uint64_t ticks = static_cast<std::uint64_t>(s.replayPlayAccum);
+    if (ticks > 0) {
+      s.replayPlayAccum -= static_cast<float>(ticks);
+      s.replayUi.Advance(ticks);
+    }
+  }
+
   const ImVec2 l{o.x + 28, o.y + 84};
   const float lw = 600;
   ui::Glass(l, {l.x + lw, o.y + kSize.y - 28}, CornerRadius(), false);
@@ -765,8 +776,23 @@ void ReplayTab(ImVec2 o, MenuState &s) {
   for (const std::string &row : s.replayRows) {
     ImGui::PushID(row.c_str());
     const float rowY = ImGui::GetCursorScreenPos().y;
-    ui::TextAt({listPos.x + 10, rowY + 6}, theme::GetFonts().bodyMedium, theme::colour::Text(),
-               row.c_str());
+    const bool selected = s.replaySelected == row;
+    // The row is a button: a tap selects the recording and loads it into the playback model.
+    ImGui::SetCursorScreenPos({listPos.x + 6, rowY});
+    if (ImGui::InvisibleButton("sel", {listSize.x - 200, 30})) {
+      s.replaySelected = row;
+      s.replayPlayAccum = 0.0f;
+      pl::replay::Crpl2ReadResult read;
+      std::string readError;
+      const std::string path = s.replayDirectory.empty() ? row : s.replayDirectory + "/" + row;
+      if (pl::replay::ReadCrpl2File(path, read, readError)) {
+        s.replayUi.LoadFromResult(row, read, readError);
+      } else {
+        s.replayUi.SetError(row, readError.empty() ? "Could not read the recording" : readError);
+      }
+    }
+    ui::TextAt({listPos.x + 10, rowY + 6}, theme::GetFonts().bodyMedium,
+               selected ? theme::colour::Green() : theme::colour::Text(), row.c_str());
     // Each row can be deleted, with an in-place confirm so a stray tap cannot erase a recording. The
     // recorder has no playback or export yet, so delete is the only management action offered.
     const bool confirming = s.replayPendingDelete == row;
@@ -797,6 +823,57 @@ void ReplayTab(ImVec2 o, MenuState &s) {
   ImGui::PopStyleVar();
 
   const float rw = o.x + kSize.x - 28 - r.x - 44;
+  if (s.replayUi.loaded()) {
+    Title(r, 22, 30, "Playback");
+    const pl::replay::ReplayUiInfo &info = s.replayUi.info();
+    ui::TextAt({r.x + 22, r.y + 74}, theme::GetFonts().bodyMedium, theme::colour::Text(),
+               info.name.c_str());
+    ImGui::SetCursorScreenPos({r.x + 22, r.y + 96});
+    ImGui::PushTextWrapPos(r.x + 22 + rw);
+    ImGui::PushStyleColor(ImGuiCol_Text, theme::colour::Text3());
+    ImGui::TextUnformatted(s.replayUi.MetadataText().c_str());
+    ImGui::PopStyleColor();
+    ImGui::PopTextWrapPos();
+
+    const float by = r.y + 150;
+    const bool playing = s.replayUi.state() == pl::replay::ReplayUiState::Playing;
+    ImGui::SetCursorScreenPos({r.x + 22, by});
+    if (ui::GlassButton("rp_play", playing ? "Pause" : "Play", {92, 30}, false, playing)) {
+      if (playing) {
+        s.replayUi.Pause();
+      } else {
+        s.replayUi.Play();
+      }
+    }
+    ImGui::SetCursorScreenPos({r.x + 122, by});
+    if (ui::GlassButton("rp_stop", "Stop", {72, 30}, false, false)) {
+      s.replayUi.Stop();
+      s.replayPlayAccum = 0.0f;
+    }
+
+    const std::uint64_t first = info.firstTick;
+    const std::uint64_t duration = s.replayUi.durationTicks();
+    float fraction = duration == 0
+                         ? 0.0f
+                         : static_cast<float>(s.replayUi.position() - first) /
+                               static_cast<float>(duration);
+    ImGui::SetCursorScreenPos({r.x + 22, by + 44});
+    if (ui::Slider("rp_seek", &fraction, 0.0f, 1.0f, rw)) {
+      s.replayUi.Seek(first +
+                      static_cast<std::uint64_t>(fraction * static_cast<float>(duration)));
+    }
+
+    ui::TextAt({r.x + 22, by + 84}, theme::GetFonts().body, theme::colour::Text2(),
+               s.replayUi.StatusText().c_str());
+    ImGui::SetCursorScreenPos({r.x + 22, by + 112});
+    ImGui::PushTextWrapPos(r.x + 22 + rw);
+    ImGui::PushStyleColor(ImGuiCol_Text, theme::colour::Text3());
+    ImGui::TextUnformatted("Seeking previews the timeline. Playback dispatches to the game once the "
+                           "world seam is ready.");
+    ImGui::PopStyleColor();
+    ImGui::PopTextWrapPos();
+    return;
+  }
   Title(r, 22, 30, "This session");
   const char *state = s.replayState.empty() ? "idle" : s.replayState.c_str();
   ui::TextAt({r.x + 22, r.y + 76}, theme::GetFonts().body, theme::colour::Text2(), "State");
