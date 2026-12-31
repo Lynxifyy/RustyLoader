@@ -596,6 +596,7 @@ compile_run RecorderCrpl2Test \
   "$root/src/pl/replay/ReplayArchive.cpp" \
   "$root/src/pl/replay/ReplayPacketTable.cpp" \
   "$root/src/pl/replay/Crpl2Archive.cpp" \
+  "$root/src/pl/replay/Crpl2WorldRecords.cpp" \
   "$here/RecorderCrpl2Test.cpp"
 
 # World records: the block-change and environment codecs match the launcher's byte layout.
