@@ -621,6 +621,14 @@ compile_run RecorderCrpl2WorldTest \
   "$root/src/pl/replay/Crpl2WorldRecords.cpp" \
   "$here/RecorderCrpl2WorldTest.cpp"
 
+# The world applier: blocks in order, a repeated write skipped, a failed one retried, env once.
+compile_run WorldApplierTest \
+  "$root/src/pl/replay/Crpl2Archive.cpp" \
+  "$root/src/pl/replay/Crpl2WorldRecords.cpp" \
+  "$root/src/pl/replay/Crpl2Playback.cpp" \
+  "$root/src/pl/replay/WorldApplier.cpp" \
+  "$here/WorldApplierTest.cpp"
+
 # The .crpl2 reader: a valid file, a cut-off file keeps its prefix, a corrupt segment stops the walk.
 compile_run Crpl2ReaderTest \
   "$root/src/pl/replay/Crpl2Archive.cpp" \
