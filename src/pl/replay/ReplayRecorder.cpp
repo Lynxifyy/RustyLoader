@@ -6,6 +6,10 @@
 #include "pl/replay/ReplayRecorder.hpp"
 
 #include <cctype>
+#include <optional>
+
+#include "pl/replay/Crpl2Archive.hpp"
+#include "pl/replay/ReplayPacketTable.hpp"
 
 namespace pl::replay {
 namespace {
@@ -48,6 +52,20 @@ bool Recorder::Start(std::uint64_t startUnixMillis, std::string &error) {
   stats_ = Stats{};
   pendingPath_ = config_.directory + "/" + Sanitize(config_.worldName) + "-" +
                  std::to_string(startUnixMillis) + ".crpl";
+
+  // The .crpl2 sibling is written as packets arrive, so a crash keeps everything up to the cut.
+  // A writer that cannot open (a missing directory) leaves .crpl recording intact.
+  pendingCrpl2Path_ = config_.directory + "/" + Sanitize(config_.worldName) + "-" +
+                      std::to_string(startUnixMillis) + ".crpl2";
+  crpl2_ = std::make_unique<Crpl2Writer>(
+      pendingCrpl2Path_, Crpl2Header{startUnixMillis, std::string(PacketTableVersion()), 0});
+  if (!crpl2_->ok()) {
+    crpl2Error_ = "could not open the .crpl2 file";
+    crpl2_.reset();
+  } else {
+    crpl2Error_.clear();
+  }
+
   state_ = State::Recording;
   error.clear();
   return true;
@@ -71,6 +89,30 @@ bool Recorder::AdvanceTo(std::uint64_t tick, std::string &error) {
 
 bool Recorder::Capture(RecordKind kind, std::string_view payload, std::string &error) {
   std::lock_guard<std::mutex> lock(mutex_);
+  return CaptureLocked(kind, payload, error);
+}
+
+bool Recorder::CapturePacket(std::uint32_t id, std::string_view name, std::string_view payload,
+                             std::string &error) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  if (state_ == State::Paused) {
+    error.clear();
+    return true;
+  }
+  if (!CaptureLocked(RecordKind::Packet, payload, error)) return false;
+  if (crpl2_ != nullptr) {
+    const std::optional<Crpl2SegmentType> type = ClassifyPacketForReplay(name);
+    if (type.has_value()) {
+      std::string writeError;
+      if (!crpl2_->Append(*type, EncodePacketRecord(tick_, id, name, payload), writeError)) {
+        crpl2Error_ = writeError;
+      }
+    }
+  }
+  return true;
+}
+
+bool Recorder::CaptureLocked(RecordKind kind, std::string_view payload, std::string &error) {
   if (state_ == State::Paused) {
     // A pause is deliberate, so its packets are ignored rather than counted as failures.
     error.clear();
@@ -119,6 +161,13 @@ bool Recorder::Stop(std::string &outPath, std::string &error) {
     return false;
   }
 
+  // Finish the streaming .crpl2 file first, so it is complete even if writing the .crpl fails.
+  if (crpl2_ != nullptr) {
+    std::string crpl2FinishError;
+    if (!crpl2_->Finish(crpl2FinishError)) crpl2Error_ = crpl2FinishError;
+    crpl2_.reset();
+  }
+
   // The container's tick count is the last record's tick, so a session that ended without a packet
   // would claim a shorter timeline than it had. A closing boundary at the current tick states the
   // real end, and it is harmless for a player (a boundary carries no payload).
@@ -155,6 +204,21 @@ Recorder::Stats Recorder::stats() const {
 std::string Recorder::pendingPath() const {
   std::lock_guard<std::mutex> lock(mutex_);
   return pendingPath_;
+}
+
+std::string Recorder::pendingCrpl2Path() const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return pendingCrpl2Path_;
+}
+
+bool Recorder::crpl2Available() const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return crpl2_ != nullptr;
+}
+
+std::string Recorder::crpl2Error() const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return crpl2Error_;
 }
 
 }  // namespace pl::replay

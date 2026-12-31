@@ -415,6 +415,28 @@ bool DeleteReplayRecording(std::string_view name) {
     rustyLoaderLogger.warn("Replay: could not delete {}: {}", name, error.message());
     return false;
   }
+  // The recorder writes a .crpl2 sibling alongside the .crpl, so deleting one must not leave the
+  // other behind. The sibling is in the same verified directory; never remove the active one.
+  std::filesystem::path sibling = resolved;
+  sibling.replace_extension(".crpl2");
+  bool siblingIsActive = false;
+  if (!active.empty()) {
+    std::error_code activeError;
+    const std::filesystem::path activeResolved =
+        std::filesystem::weakly_canonical(active, activeError);
+    if (!activeError) {
+      std::filesystem::path activeCrpl2 = activeResolved;
+      activeCrpl2.replace_extension(".crpl2");
+      siblingIsActive = (activeCrpl2 == sibling);
+    }
+  }
+  if (!siblingIsActive) {
+    std::error_code siblingError;
+    if (std::filesystem::is_regular_file(sibling, siblingError) && !siblingError) {
+      std::filesystem::remove(sibling, siblingError);
+    }
+  }
+
   rustyLoaderLogger.info("Replay: deleted {}", name);
   return true;
 }

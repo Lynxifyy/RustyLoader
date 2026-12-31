@@ -20,7 +20,9 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <string_view>
 
+#include "pl/replay/Crpl2Archive.hpp"
 #include "pl/replay/ReplayArchive.hpp"
 
 namespace pl::replay {
@@ -63,6 +65,15 @@ class Recorder {
   /** Records one entry at the current tick. */
   bool Capture(RecordKind kind, std::string_view payload, std::string &error);
 
+  /**
+   * Records one packet, also writing its classified segment to the parallel .crpl2 file.
+   *
+   * <p>The .crpl2 file is additive: a packet it cannot write does not fail the .crpl recording; the
+   * failure is reported through crpl2Error() instead.
+   */
+  bool CapturePacket(std::uint32_t id, std::string_view name, std::string_view payload,
+                     std::string &error);
+
   bool Pause();
   bool Resume();
 
@@ -76,6 +87,13 @@ class Recorder {
   /** The path the next Stop will write to; stable for the life of one recording. */
   std::string pendingPath() const;
 
+  /** The .crpl2 sibling path, empty before the first Start. */
+  std::string pendingCrpl2Path() const;
+  /** True while the .crpl2 writer is open. */
+  bool crpl2Available() const;
+  /** The last .crpl2 failure, empty when the last write succeeded. */
+  std::string crpl2Error() const;
+
  private:
   mutable std::mutex mutex_;
   Config config_;
@@ -85,6 +103,13 @@ class Recorder {
   std::uint64_t tick_{0};
   Stats stats_{};
   std::string pendingPath_;
+
+  /** Assumes mutex_ is held; the shared body of Capture and CapturePacket. */
+  bool CaptureLocked(RecordKind kind, std::string_view payload, std::string &error);
+
+  std::unique_ptr<Crpl2Writer> crpl2_;
+  std::string pendingCrpl2Path_;
+  std::string crpl2Error_;
 };
 
 }  // namespace pl::replay
