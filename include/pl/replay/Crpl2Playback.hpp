@@ -59,9 +59,11 @@ class Crpl2Playback {
   std::size_t packetCount() const { return packets_; }
   std::size_t blockChangeCount() const { return blockChanges_; }
   std::size_t environmentCount() const { return environments_; }
+  std::size_t bookmarkCount() const { return bookmarks_; }
 
   const std::vector<BlockChangeRecord> &blockChanges() const { return blockChangeRecords_; }
   const std::vector<EnvironmentRecord> &environments() const { return environmentRecords_; }
+  const std::vector<BookmarkRecord> &bookmarks() const { return bookmarkRecords_; }
 
   /** Block deltas up to @p tick, in recorded order. */
   std::vector<BlockChangeRecord> BlockChangesUpTo(std::uint64_t tick) const;
@@ -78,11 +80,13 @@ class Crpl2Playback {
   std::size_t packets_{0};
   std::size_t blockChanges_{0};
   std::size_t environments_{0};
+  std::size_t bookmarks_{0};
   std::vector<PlaybackPacket> config_;
   std::map<std::string, std::vector<PlaybackPacket>> latestSnapshots_;
   std::vector<PlaybackPacket> ordered_;
   std::vector<BlockChangeRecord> blockChangeRecords_;
   std::vector<EnvironmentRecord> environmentRecords_;
+  std::vector<BookmarkRecord> bookmarkRecords_;
 };
 
 }  // namespace pl::replay

@@ -87,8 +87,19 @@ Crpl2Playback::Crpl2Playback(const Crpl2ReadResult &read) {
       }
       case Crpl2SegmentType::Meta:
       case Crpl2SegmentType::CameraTrack:
-      case Crpl2SegmentType::Bookmark:
         break;
+      case Crpl2SegmentType::Bookmark: {
+        BookmarkRecord record;
+        if (!DecodeBookmarkRecord(segment.payload, record)) {
+          ok_ = false;
+          error_ = "a bookmark segment is malformed";
+          return;
+        }
+        noteTick(record.tick);
+        bookmarkRecords_.push_back(record);
+        ++bookmarks_;
+        break;
+      }
       default: {
         PlaybackPacket packet;
         if (!DecodePacketRecord(segment.payload, packet)) {

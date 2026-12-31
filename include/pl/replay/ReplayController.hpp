@@ -48,6 +48,9 @@ class ReplayController {
   bool Pause();
   bool Resume();
 
+  /** Records a named bookmark at the current tick; refused when nothing is recording. */
+  bool CaptureBookmark(std::string_view name, std::string &error);
+
   /** Sets the tick the next record lands on. */
   void SetTickSource(PacketCapture::TickSource source);
 

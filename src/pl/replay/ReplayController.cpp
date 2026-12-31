@@ -58,6 +58,14 @@ bool ReplayController::Stop(std::string &outPath, std::string &error) {
   return stopped;
 }
 
+bool ReplayController::CaptureBookmark(std::string_view name, std::string &error) {
+  if (!recording_) {
+    error = "no recording is running";
+    return false;
+  }
+  return recorder_.CaptureBookmark(name, error);
+}
+
 bool ReplayController::Pause() { return recording_ && recorder_.Pause(); }
 
 bool ReplayController::Resume() { return recording_ && recorder_.Resume(); }

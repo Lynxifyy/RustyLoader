@@ -48,6 +48,7 @@ class Recorder {
     std::uint64_t bytes{0};
     std::uint64_t blockChanges{0};
     std::uint64_t environments{0};
+    std::uint64_t bookmarks{0};
     bool truncated{false};
   };
 
@@ -82,6 +83,9 @@ class Recorder {
 
   /** Records one world time/weather sample at the current tick. .crpl2 only. */
   bool CaptureEnvironment(const EnvironmentRecord &record, std::string &error);
+
+  /** Records a named bookmark at the current tick. .crpl2 only. */
+  bool CaptureBookmark(std::string_view name, std::string &error);
 
   bool Pause();
   bool Resume();

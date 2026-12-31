@@ -102,6 +102,8 @@ struct MenuState {
   pl::replay::ReplayUiModel replayUi;
   /** Ticks accumulated from real time while a replay plays. */
   float replayPlayAccum = 0.0f;
+  /** The recording state last frame, so a stop can select the file it just wrote. */
+  bool replayWasRecording = false;
   /** The device layer installs this to show a loaded recording in the game; empty is preview-only. */
   pl::replay::PlaybackHook replayDispatch;
 

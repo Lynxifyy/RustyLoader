@@ -64,8 +64,10 @@ std::string g_activeRecordingPath;
 std::unique_ptr<ReplayController> g_controller;
 std::unique_ptr<ReplaySession> g_session;
 
-/** 1 = start, 2 = stop; written by any thread, consumed by the pump thread. */
+/** 1 = start, 2 = stop, 3 = bookmark; written by any thread, consumed by the pump thread. */
 std::atomic<int> g_pending{0};
+/** The bookmark name for command 3; guarded by g_wakeMutex. */
+std::string g_pendingBookmark;
 
 // The pump blocks on this while no session is active instead of polling, so an idle launch (the
 // common case: no recording requested) does not wake the thread 20 times a second for nothing.
@@ -79,6 +81,16 @@ void RequestPumpCommand(int command) {
   {
     std::lock_guard<std::mutex> lock(g_wakeMutex);
     g_pending.store(command, std::memory_order_release);
+  }
+  g_wake.notify_one();
+}
+
+/** Queues a bookmark (with its name) for the pump and wakes it. */
+void RequestPumpBookmark(std::string name) {
+  {
+    std::lock_guard<std::mutex> lock(g_wakeMutex);
+    g_pendingBookmark = std::move(name);
+    g_pending.store(3, std::memory_order_release);
   }
   g_wake.notify_one();
 }
@@ -172,6 +184,22 @@ void PumpLoop() {
                                  : "Replay: saved " + BaseName(written));
       } else if (g_session != nullptr) {
         SetReply("Replay: could not stop - " + why);
+      }
+    } else if (pending == 3) {
+      std::string name;
+      {
+        std::lock_guard<std::mutex> lock(g_wakeMutex);
+        name.swap(g_pendingBookmark);
+      }
+      std::string why;
+      if (name.empty()) {
+        SetReply("Replay: a bookmark needs a name");
+      } else if (g_controller == nullptr || !g_controller->recording()) {
+        SetReply("Replay: no recording is running");
+      } else if (g_controller->CaptureBookmark(name, why)) {
+        SetReply("Replay: bookmark '" + name + "' set");
+      } else {
+        SetReply("Replay: could not bookmark - " + why);
       }
     }
 
@@ -360,6 +388,10 @@ std::string RunReplayCommand(std::string_view line) {
       for (const auto &row : rows) text += " " + row;
       return text;
     }
+    case ReplayVerb::Bookmark:
+      if (command.argument.empty()) return "Usage: /replay bookmark <name>";
+      RequestPumpBookmark(command.argument);
+      return {};
   }
   return {};
 }

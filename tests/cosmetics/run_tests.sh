@@ -626,6 +626,18 @@ compile_run RecorderCrpl2WorldTest \
   "$root/src/pl/replay/Crpl2WorldRecords.cpp" \
   "$here/RecorderCrpl2WorldTest.cpp"
 
+# Bookmarks: the /replay bookmark command, the record codec, and the record->read loop.
+compile_run ReplayBookmarkTest \
+  "$root/src/pl/replay/ReplayRecorder.cpp" \
+  "$root/src/pl/replay/ReplayArchive.cpp" \
+  "$root/src/pl/replay/ReplayPacketTable.cpp" \
+  "$root/src/pl/replay/Crpl2Archive.cpp" \
+  "$root/src/pl/replay/Crpl2Reader.cpp" \
+  "$root/src/pl/replay/Crpl2Playback.cpp" \
+  "$root/src/pl/replay/Crpl2WorldRecords.cpp" \
+  "$root/src/pl/replay/ReplayCommand.cpp" \
+  "$here/ReplayBookmarkTest.cpp"
+
 # The world applier: blocks in order, a repeated write skipped, a failed one retried, env once.
 compile_run WorldApplierTest \
   "$root/src/pl/replay/Crpl2Archive.cpp" \

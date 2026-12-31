@@ -59,6 +59,12 @@ ReplayCommand ParseReplayCommand(std::string_view line) {
     command.verb = ReplayVerb::Status;
   } else if (argument == "list") {
     command.verb = ReplayVerb::List;
+  } else if (argument == "bookmark") {
+    command.verb = ReplayVerb::Bookmark;
+    command.argument.clear();
+  } else if (argument.rfind("bookmark ", 0) == 0) {
+    command.verb = ReplayVerb::Bookmark;
+    command.argument = argument.substr(std::string_view("bookmark ").size());
   } else {
     command.verb = ReplayVerb::Help;
   }
@@ -68,7 +74,7 @@ ReplayCommand ParseReplayCommand(std::string_view line) {
 bool IsReplayCommand(std::string_view line) { return ParseReplayCommand(line).verb != ReplayVerb::None; }
 
 std::string_view ReplayUsageLine() {
-  return "Caramel replay: /replay start | stop | status | list";
+  return "Caramel replay: /replay start | stop | status | list | bookmark <name>";
 }
 
 }  // namespace pl::replay

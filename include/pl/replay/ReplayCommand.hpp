@@ -26,6 +26,7 @@ enum class ReplayVerb {
   Stop,    ///< `/replay stop`
   Status,  ///< `/replay status`
   List,    ///< `/replay list`
+  Bookmark, ///< `/replay bookmark <name>`
   Help,    ///< `/replay`, `/replay help`, or an unknown verb (answer with usage).
 };
 

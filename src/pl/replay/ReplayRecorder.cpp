@@ -206,6 +206,47 @@ bool Recorder::CaptureLocked(RecordKind kind, std::string_view payload, std::str
   return true;
 }
 
+bool Recorder::CaptureBookmark(std::string_view name, std::string &error) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  if (name.empty()) {
+    error = "a bookmark needs a name";
+    return false;
+  }
+  if (state_ == State::Paused) {
+    error.clear();
+    return true;
+  }
+  if (state_ != State::Recording) {
+    error = "no recording is running";
+    return false;
+  }
+  if (stats_.accepted + stats_.dropped + stats_.blockChanges + stats_.environments +
+          stats_.bookmarks >=
+      config_.maxRecords) {
+    stats_.truncated = true;
+    error = "the record limit was reached; the recording is truncated";
+    return false;
+  }
+  if (crpl2_ == nullptr) {
+    error = "the .crpl2 writer is not open";
+    return false;
+  }
+  BookmarkRecord record;
+  record.tick = tick_;
+  record.name = std::string(name);
+  const std::string encoded = EncodeBookmarkRecord(record);
+  std::string writeError;
+  if (!crpl2_->Append(Crpl2SegmentType::Bookmark, encoded, writeError)) {
+    crpl2Error_ = writeError;
+    error = writeError;
+    return false;
+  }
+  ++stats_.bookmarks;
+  stats_.bytes += encoded.size();
+  error.clear();
+  return true;
+}
+
 bool Recorder::Pause() {
   std::lock_guard<std::mutex> lock(mutex_);
   if (state_ != State::Recording) return false;

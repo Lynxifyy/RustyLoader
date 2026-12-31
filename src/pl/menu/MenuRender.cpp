@@ -731,10 +731,31 @@ void RefreshReplay(MenuState &s) {
   }
 }
 
+void LoadReplayIntoModel(MenuState &s, const std::string &name, const std::string &path) {
+  s.replaySelected = name;
+  s.replayPlayAccum = 0.0f;
+  pl::replay::Crpl2ReadResult read;
+  std::string readError;
+  if (pl::replay::ReadCrpl2File(path, read, readError)) {
+    s.replayUi.LoadFromResult(name, read, readError);
+  } else {
+    s.replayUi.SetError(name, readError.empty() ? "Could not read the recording" : readError);
+  }
+}
+
 void ReplayTab(ImVec2 o, MenuState &s) {
   RefreshReplay(s);
   // The device layer owns the game side; the model calls it on every seek and advance.
   s.replayUi.SetPlaybackHook(s.replayDispatch);
+
+  // A stop leaves the file it wrote in replayDetail: select it so the next tap is Play.
+  if (s.replayWasRecording && !s.replayRecording && !s.replayDetail.empty() &&
+      s.replayState != "failed") {
+    const std::string &path = s.replayDetail;
+    const std::size_t slash = path.find_last_of('/');
+    LoadReplayIntoModel(s, slash == std::string::npos ? path : path.substr(slash + 1), path);
+  }
+  s.replayWasRecording = s.replayRecording;
 
   // While a recording plays, advance its position from real time at 20 ticks per second. The model
   // owns the clamp and the finish transition.
@@ -782,16 +803,7 @@ void ReplayTab(ImVec2 o, MenuState &s) {
     // The row is a button: a tap selects the recording and loads it into the playback model.
     ImGui::SetCursorScreenPos({listPos.x + 6, rowY});
     if (ImGui::InvisibleButton("sel", {listSize.x - 200, 30})) {
-      s.replaySelected = row;
-      s.replayPlayAccum = 0.0f;
-      pl::replay::Crpl2ReadResult read;
-      std::string readError;
-      const std::string path = s.replayDirectory.empty() ? row : s.replayDirectory + "/" + row;
-      if (pl::replay::ReadCrpl2File(path, read, readError)) {
-        s.replayUi.LoadFromResult(row, read, readError);
-      } else {
-        s.replayUi.SetError(row, readError.empty() ? "Could not read the recording" : readError);
-      }
+      LoadReplayIntoModel(s, row, s.replayDirectory.empty() ? row : s.replayDirectory + "/" + row);
     }
     ui::TextAt({listPos.x + 10, rowY + 6}, theme::GetFonts().bodyMedium,
                selected ? theme::colour::Green() : theme::colour::Text(), row.c_str());
@@ -876,6 +888,29 @@ void ReplayTab(ImVec2 o, MenuState &s) {
                                  "once the world seam is ready.");
     ImGui::PopStyleColor();
     ImGui::PopTextWrapPos();
+
+    const pl::replay::Crpl2Playback *playback = s.replayUi.playback();
+    if (playback != nullptr && playback->bookmarkCount() > 0) {
+      ui::TextAt({r.x + 22, by + 142}, theme::GetFonts().bodyMedium, theme::colour::Text3(),
+                 "Bookmarks");
+      ImGui::SetCursorScreenPos({r.x + 22, by + 162});
+      ImGui::BeginChild("rp_bookmarks", {rw, 84}, false);
+      const auto &bookmarks = playback->bookmarks();
+      for (std::size_t i = 0; i < bookmarks.size(); ++i) {
+        const auto &bookmark = bookmarks[i];
+        ImGui::PushID(static_cast<int>(i));
+        if (ImGui::InvisibleButton("bm", {rw - 12, 22})) {
+          s.replayUi.Seek(bookmark.tick);
+        }
+        const std::string label =
+            pl::replay::ReplayUiModel::FormatTicks(bookmark.tick - info.firstTick) + "  " +
+            bookmark.name;
+        ui::TextAt({ImGui::GetCursorScreenPos().x, ImGui::GetCursorScreenPos().y - 19},
+                   theme::GetFonts().body, theme::colour::Text(), label.c_str());
+        ImGui::PopID();
+      }
+      ImGui::EndChild();
+    }
     return;
   }
   Title(r, 22, 30, "This session");

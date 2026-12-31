@@ -17,6 +17,12 @@ void PutU32(std::string &out, std::uint32_t value) {
   }
 }
 
+void PutU16(std::string &out, std::uint16_t value) {
+  for (int i = 0; i < 2; ++i) {
+    out.push_back(static_cast<char>(static_cast<std::uint8_t>(value >> (8 * i))));
+  }
+}
+
 void PutI32(std::string &out, std::int32_t value) { PutU32(out, static_cast<std::uint32_t>(value)); }
 
 void PutI8(std::string &out, std::int8_t value) {
@@ -46,6 +52,14 @@ bool ReadU32(std::string_view bytes, std::size_t &p, std::uint32_t &value) {
     value |= static_cast<std::uint32_t>(static_cast<std::uint8_t>(bytes[p + i])) << (8 * i);
   }
   p += 4;
+  return true;
+}
+
+bool ReadU16(std::string_view bytes, std::size_t &p, std::uint16_t &value) {
+  if (bytes.size() - p < 2) return false;
+  value = static_cast<std::uint16_t>(static_cast<std::uint8_t>(bytes[p])) |
+          static_cast<std::uint16_t>(static_cast<std::uint8_t>(bytes[p + 1])) << 8;
+  p += 2;
   return true;
 }
 
@@ -122,6 +136,25 @@ bool DecodeEnvironmentRecord(std::string_view payload, EnvironmentRecord &out) {
   if (!ReadF32(payload, p, out.rainTarget)) return false;
   if (!ReadF32(payload, p, out.lightningLevel)) return false;
   if (!ReadF32(payload, p, out.lightningTarget)) return false;
+  return true;
+}
+
+std::string EncodeBookmarkRecord(const BookmarkRecord &record) {
+  std::string out;
+  PutU64(out, record.tick);
+  const std::size_t length = record.name.size() > 255 ? 255 : record.name.size();
+  PutU16(out, static_cast<std::uint16_t>(length));
+  out.append(record.name.data(), length);
+  return out;
+}
+
+bool DecodeBookmarkRecord(std::string_view payload, BookmarkRecord &out) {
+  std::size_t p = 0;
+  if (!ReadU64(payload, p, out.tick)) return false;
+  std::uint16_t length = 0;
+  if (!ReadU16(payload, p, length)) return false;
+  if (length > payload.size() - p) return false;
+  out.name.assign(payload.data() + p, length);
   return true;
 }
 

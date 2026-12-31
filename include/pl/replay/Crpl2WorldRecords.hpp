@@ -34,6 +34,12 @@ struct BlockChangeRecord {
   std::int8_t flags{0};
 };
 
+/** A named point on the timeline, written by `/replay bookmark <name>`. */
+struct BookmarkRecord {
+  std::uint64_t tick{0};
+  std::string name;
+};
+
 struct EnvironmentRecord {
   std::uint64_t tick{0};
   std::int32_t worldTime{0};
@@ -47,8 +53,10 @@ inline constexpr std::size_t kBlockChangeRecordSize = 26;
 inline constexpr std::size_t kEnvironmentRecordSize = 28;
 
 std::string EncodeBlockChangeRecord(const BlockChangeRecord &record);
+std::string EncodeBookmarkRecord(const BookmarkRecord &record);
 std::string EncodeEnvironmentRecord(const EnvironmentRecord &record);
 bool DecodeBlockChangeRecord(std::string_view payload, BlockChangeRecord &out);
+bool DecodeBookmarkRecord(std::string_view payload, BookmarkRecord &out);
 bool DecodeEnvironmentRecord(std::string_view payload, EnvironmentRecord &out);
 
 }  // namespace pl::replay
