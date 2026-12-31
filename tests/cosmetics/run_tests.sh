@@ -621,4 +621,9 @@ compile_run Crpl2PlayerTest \
   "$root/src/pl/replay/Crpl2Player.cpp" \
   "$here/Crpl2PlayerTest.cpp"
 
+# The handler registry: refuse until the capture detour has seen a handler, forget it on clear.
+compile_run PacketHandlerRegistryTest \
+  "$root/src/pl/replay/PacketHandlerRegistry.cpp" \
+  "$here/PacketHandlerRegistryTest.cpp"
+
 echo "all cosmetics host tests passed"

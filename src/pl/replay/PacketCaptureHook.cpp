@@ -6,6 +6,7 @@
 #include "pl/replay/PacketCaptureHook.hpp"
 
 #include "pl/memory/Hook.hpp"
+#include "pl/replay/PacketHandlerRegistry.hpp"
 #include "pl/replay/PacketSeam.hpp"
 
 namespace pl::replay {
@@ -19,6 +20,8 @@ PacketCapture *g_capture = nullptr;
 HandleFn g_originalHandle = nullptr;
 
 void HandleDetour(void *self, const void *networkIdentifier, void *packet) {
+  // Publish the handler and its connection for a player to dispatch through.
+  PacketHandlerRegistry::Publish(self, networkIdentifier);
   if (g_capture != nullptr) {
     g_capture->OnPacket(packet);
   }
@@ -61,6 +64,7 @@ bool InstallPacketCaptureHook(PacketCapture *capture, std::string &error) {
 
 void RemovePacketCaptureHook() {
   g_capture = nullptr;
+  PacketHandlerRegistry::Clear();
   if (g_originalHandle == nullptr) return;
   const PacketSeam seam = ResolvePacketSeam("libminecraftpe.so");
   if (seam.handle != 0) {
