@@ -58,8 +58,22 @@ int main() {
   add(Crpl2SegmentType::Snapshot, 3, 3, "CraftingData", "c3");  // order-sensitive
   add(Crpl2SegmentType::Timeline, 3, 4, "PlayerAuthInput", "a3");
   add(Crpl2SegmentType::Timeline, 7, 5, "LevelChunk", "l7");
-  add(Crpl2SegmentType::BlockChange, 4, 0, "", "");
-  add(Crpl2SegmentType::Environment, 4, 0, "", "");
+  {
+    BlockChangeRecord block;
+    block.tick = 4;
+    Crpl2Segment segment;
+    segment.type = Crpl2SegmentType::BlockChange;
+    segment.payload = EncodeBlockChangeRecord(block);
+    read.segments.push_back(std::move(segment));
+  }
+  {
+    EnvironmentRecord environment;
+    environment.tick = 4;
+    Crpl2Segment segment;
+    segment.type = Crpl2SegmentType::Environment;
+    segment.payload = EncodeEnvironmentRecord(environment);
+    read.segments.push_back(std::move(segment));
+  }
 
   const Crpl2Playback playback(read);
   expect(playback.ok(), "the playback model builds");

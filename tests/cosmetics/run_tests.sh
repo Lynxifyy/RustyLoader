@@ -633,6 +633,7 @@ compile_run Crpl2PlaybackTest \
   "$root/src/pl/replay/Crpl2Archive.cpp" \
   "$root/src/pl/replay/Crpl2Reader.cpp" \
   "$root/src/pl/replay/Crpl2Playback.cpp" \
+  "$root/src/pl/replay/Crpl2WorldRecords.cpp" \
   "$here/Crpl2PlaybackTest.cpp"
 
 # The player: seek(T) dispatches the handshake, the latest snapshot and the events up to T, in order;
@@ -642,6 +643,7 @@ compile_run Crpl2PlayerTest \
   "$root/src/pl/replay/Crpl2Reader.cpp" \
   "$root/src/pl/replay/Crpl2Playback.cpp" \
   "$root/src/pl/replay/Crpl2Player.cpp" \
+  "$root/src/pl/replay/Crpl2WorldRecords.cpp" \
   "$here/Crpl2PlayerTest.cpp"
 
 # The handler registry: refuse until the capture detour has seen a handler, forget it on clear.
