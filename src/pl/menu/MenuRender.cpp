@@ -260,7 +260,9 @@ void ModuleSettingsPanel(ImVec2 o, ImVec2 display, MenuState &s, const MenuActio
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 8));
   ImGui::BeginChild("##cfgscroll", ImVec2(480, listHeight), false, ImGuiWindowFlags_NoBackground);
   if (ImGui::IsWindowHovered() && ImGui::IsMouseDragging(0) && !ImGui::IsAnyItemActive()) {
-    ImGui::SetScrollY(ImGui::GetScrollY() - ImGui::GetIO().MouseDelta.y);
+    // Clamped like the mod grid: an unclamped drag overshoots past the ends and springs back.
+    ImGui::SetScrollY(
+        std::clamp(ImGui::GetScrollY() - ImGui::GetIO().MouseDelta.y, 0.0f, ImGui::GetScrollMaxY()));
   }
   if (m.configs.empty()) {
     ImGui::PushFont(theme::GetFonts().body);
