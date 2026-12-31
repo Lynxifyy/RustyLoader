@@ -32,6 +32,10 @@ bool PacketSeamDispatcher::Dispatch(const PlaybackPacket &packet, std::string &e
     error = "the replay packet id is not in this build's table";
     return false;
   }
+  if (spec->size < sizeof(void *)) {
+    error = "the packet table row has an impossible size";
+    return false;
+  }
   if (ops_.vtableOf == nullptr) {
     error = "no packet vtable lookup";
     return false;
@@ -57,6 +61,13 @@ bool PacketSeamDispatcher::Dispatch(const PlaybackPacket &packet, std::string &e
   if (!codec_.Deserialize(object, packet.body)) {
     ::operator delete(object);
     error = std::string("the body did not deserialize into ") + spec->name;
+    return false;
+  }
+  // A wrong table row or vtable would deserialize into a different class; refuse it before the game
+  // handles a packet whose id does not match the recording.
+  if (codec_.IdOf(object) != packet.id) {
+    ::operator delete(object);
+    error = "the rebuilt packet reports a different id";
     return false;
   }
   reinterpret_cast<HandleFn>(seam_.handle)(self, networkIdentifier, object);
