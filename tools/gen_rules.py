@@ -154,6 +154,9 @@ def fetch_apk(source, cache_dir):
 
 
 def extract_so(apk, dest):
+    # On a fresh machine the cache directory does not exist yet, and open() then fails with a
+    # FileNotFoundError that names the destination rather than the missing parent.
+    os.makedirs(os.path.dirname(dest) or '.', exist_ok=True)
     with zipfile.ZipFile(apk) as z:
         name = next((n for n in z.namelist()
                      if n.endswith('lib/arm64-v8a/libminecraftpe.so')), None)
