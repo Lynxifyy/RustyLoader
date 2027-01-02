@@ -243,6 +243,22 @@ def test_extract_so_pulls_the_arm64_library():
         assert pathlib.Path(out).read_bytes() == payload
 
 
+def test_extract_so_creates_a_missing_cache_directory():
+    """The default cache lives under ~/.cache and does not exist on a fresh machine."""
+    module = load()
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = pathlib.Path(tmp)
+        apk = tmp / "minecraft.apk"
+        payload = b"\x7fELF synthetic"
+        with zipfile.ZipFile(apk, "w") as z:
+            z.writestr("lib/arm64-v8a/libminecraftpe.so", payload)
+
+        dest = tmp / "cache" / "nested" / "libminecraftpe.so"
+        assert not dest.parent.exists()
+        out = module.extract_so(str(apk), str(dest))
+        assert pathlib.Path(out).read_bytes() == payload
+
+
 def test_extract_so_refuses_a_package_without_the_library():
     module = load()
     with tempfile.TemporaryDirectory() as tmp:

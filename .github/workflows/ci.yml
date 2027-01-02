@@ -228,9 +228,15 @@ jobs:
       - name: The pinned dependencies are the ones NOTICE describes
         run: python3 scripts/check_pinned_deps.py
 
+      # A wrong length prefix on an RTTI literal is not a typo that fails loudly: the resolver
+      # searches .rodata byte for byte, so the seam silently fails closed at runtime.
+      - name: RTTI literals carry the right length prefix
+        run: python3 scripts/check_rtti_names.py
+
       - name: The rule generator and the package reader behave
         run: |
           set -euo pipefail
           python3 tools/tests/gen_rules_test.py
           python3 scripts/tests/check_sources_listed_test.py
           python3 scripts/tests/check_pinned_deps_test.py
+          python3 scripts/tests/check_rtti_names_test.py
