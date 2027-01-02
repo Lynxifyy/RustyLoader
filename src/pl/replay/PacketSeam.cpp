@@ -15,8 +15,11 @@ namespace {
 constexpr std::size_t kHandleSlot = 30;
 constexpr std::size_t kDeserializeSlot = 92;
 
-// Itanium RTTI name of ClientNetworkHandler: the 19 is the length prefix the ABI stores.
-constexpr std::string_view kClientNetworkHandlerType = "19ClientNetworkHandler";
+// Itanium RTTI name of ClientNetworkHandler: the leading 20 is the length of the name, which the
+// ABI stores in front of it. Checked against the shipped 1.26.60.28 and 1.26.60.30 binaries:
+// "19ClientNetworkHandler" is absent from .rodata, "20ClientNetworkHandler" is present, and its
+// primary vtable resolves both slots below to executable code.
+constexpr std::string_view kClientNetworkHandlerType = "20ClientNetworkHandler";
 
 }  // namespace
 
